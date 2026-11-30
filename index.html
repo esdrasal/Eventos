@@ -360,7 +360,7 @@ function viewOrg(){
     <div class="panel"><h2>Miembros</h2><p class="muted small" style="margin:4px 0 6px">Los administradores crean eventos y pueden editar todos. Los miembros aparecen para asignarles actividades.</p>
     ${team.map(p=>{const own=p.email===o.ownerEmail,adm=(o.admins||[]).includes(p.email);
       return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${adm?'admin':''}">${own?'Creador':adm?'Administrador':'Miembro'}</span><div class="em">${esc(p.email)}</div></div>
-      ${admin&&!own?`<div class="act">${adm?`<button class="ghost" data-a="orgUnadmin" data-em="${esc(p.email)}">Quitar admin</button>`:`<button data-a="orgAdmin" data-em="${esc(p.email)}">Hacer admin</button>`}<button class="ghost ib" data-a="orgRm" data-em="${esc(p.email)}" aria-label="Quitar de la organización">×</button></div>`:''}</div>`}).join('')}</div>
+      ${admin?`<div class="act"><button data-a="orgEditP" data-em="${esc(p.email)}">Editar</button></div>`:''}</div>`}).join('')}</div>
     <div class="panel"><h2>Agregar miembro</h2><div class="two"><div><label for="np-name">Nombre</label><input id="np-name" placeholder="Ej. María"></div><div><label for="np-email">Gmail</label><input id="np-email" type="email" inputmode="email" autocapitalize="off" placeholder="maria@gmail.com"></div></div>
     <button class="pri" style="margin-top:12px;width:100%" data-a="orgAddP">Agregar</button><div class="err" id="npErr"></div>
     <p class="muted small">Cuando entre con ese Gmail, verá esta organización.</p></div>
@@ -711,6 +711,48 @@ function newOrg(){
       catch(err){console.error(err);setStatus('No se pudo crear la organización')}}});
 }
 function orgSetAdmin(email,on){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;const admins=(o.admins||[]).filter(x=>x!==email);if(on)admins.push(email);o.admins=admins;queue('orgs/'+o.id,{admins})}
+/* Edit a member's name or email: the email is replaced everywhere in the organization. */
+function orgEditPerson(email){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const p=(o.team||[]).find(x=>x.email===email)||{email,name:''};const own=email===o.ownerEmail;
+  sheet(`<div class="sh"><h2>Editar persona</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <label for="ep-n">Nombre</label><input id="ep-n" value="${esc(p.name||'')}">
+  <label for="ep-e">Gmail</label><input id="ep-e" type="email" inputmode="email" autocapitalize="off" value="${esc(p.email)}" ${own?'disabled':''}>
+  <p class="muted small">${own?'El correo del creador de la organización no se puede cambiar.':'Si cambias el correo, la persona tendrá que entrar con el nuevo. Se actualiza en el equipo, las actividades, los pendientes y las reuniones de todos los eventos de la organización.'}</p>
+  ${own?'':`<label class="chk" style="margin-top:10px"><input type="checkbox" id="ep-adm" ${(o.admins||[]).includes(email)?'checked':''}><span style="text-decoration:none;color:inherit">Administrador: crea eventos y edita todos</span></label>`}
+  <div class="err" id="ep-err"></div><div class="acts">${own?'<span></span>':'<button class="ghost" data-x="rm" style="color:#c2410c">Quitar de la organización</button>'}<div class="r"><button class="pri" data-x="save">Guardar</button></div></div>`);
+  if(!own){let arm=false;$('[data-x=rm]').onclick=()=>{if(!arm){arm=true;$('[data-x=rm]').textContent='Toca otra vez para quitar';return}orgRemove(email);closeSheet()}}
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=save]').onclick=async()=>{const name=$('#ep-n').value.trim(),ne=own?email:low($('#ep-e').value);
+    if(!okEmail(ne)){$('#ep-err').textContent='Escribe un correo válido.';return}
+    const b=$('[data-x=save]');b.disabled=true;b.textContent='Guardando…';
+    try{if(!own){const want=$('#ep-adm').checked,has=(o.admins||[]).includes(email);if(want!==has)o.admins=want?[...(o.admins||[]),email]:(o.admins||[]).filter(x=>x!==email)}
+      await changePerson(o,email,ne,name||ne.split('@')[0],m=>{b.textContent=m});closeSheet()}
+    catch(e){console.error(e);b.disabled=false;b.textContent='Guardar';$('#ep-err').textContent='No se pudo completar ('+(e.code||'error')+'). Intenta de nuevo; lo que ya cambió se queda.'}};
+}
+async function changePerson(o,oldE,newE,name,progress){
+  const swap=a=>[...new Set((a||[]).map(x=>x===oldE?newE:x))];
+  const swapTeam=t=>{const out=[];(t||[]).forEach(p=>{const q=p.email===oldE?{email:newE,name}:p;if(!out.some(x=>x.email===q.email))out.push(q)});return out};
+  // Organization first, so the person shows up right away.
+  o.team=swapTeam(o.team);o.members=swap(o.members);o.admins=swap(o.admins);
+  await updateDoc(doc(db,'orgs',o.id),{team:o.team,members:o.members,admins:o.admins});
+  if(oldE===newE){render();return}
+  const evs=o.events||[];let n=0;
+  for(const x of evs){progress&&progress(`Actualizando eventos ${++n}/${evs.length}…`);
+    const ref=doc(db,'events',x.id);let d;try{d=await getDoc(ref)}catch(e){continue}if(!d.exists())continue;const e=d.data();
+    const upd={};
+    // The event's creator stays on record with the old email (the rules protect it); the new one is added.
+    const keep=e.ownerEmail===oldE,sw=a=>keep?[...new Set([...(a||[]),newE])]:swap(a);
+    if((e.team||[]).some(p=>p.email===oldE))upd.team=keep?[...(e.team||[]),{email:newE,name}].filter((p,i,arr)=>arr.findIndex(y=>y.email===p.email)===i):swapTeam(e.team);
+    if((e.members||[]).includes(oldE))upd.members=sw(e.members);
+    if((e.admins||[]).includes(oldE))upd.admins=sw(e.admins);
+    for(const k of ['coordPiso','soundOwner'])if(e.venue?.[k]===oldE)upd['venue.'+k]=newE;
+    if(Object.keys(upd).length)await updateDoc(ref,upd);
+    for(const sub of ['items','tasks']){const s=await getDocs(collection(db,'events',x.id,sub));
+      for(const it of s.docs)if(it.data().assignee===oldE)await updateDoc(it.ref,{assignee:newE})}
+    const ms=await getDocs(collection(db,'events',x.id,'meetings'));
+    for(const m of ms.docs)if((m.data().attendees||[]).includes(oldE))await updateDoc(m.ref,{attendees:swap(m.data().attendees)});
+  }
+  render();
+}
 function orgRemove(email){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;o.team=(o.team||[]).filter(p=>p.email!==email);o.members=(o.members||[]).filter(x=>x!==email);o.admins=(o.admins||[]).filter(x=>x!==email);
   queue('orgs/'+o.id,{team:o.team,members:o.members,admins:o.admins})}
 function orgAdd(email,name){const o=orgs[curOrg];if(!o||(o.members||[]).includes(email))return;o.team=[...(o.team||[]),{email,name}];o.members=[...(o.members||[]),email];queue('orgs/'+o.id,{team:o.team,members:o.members})}
@@ -798,6 +840,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='orgTab'){orgTab=b.dataset.t;render();scrollTo(0,0)}
   else if(a==='orgAdmin'){orgSetAdmin(b.dataset.em,true);render()}
   else if(a==='orgUnadmin'){orgSetAdmin(b.dataset.em,false);render()}
+  else if(a==='orgEditP')orgEditPerson(b.dataset.em);
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}

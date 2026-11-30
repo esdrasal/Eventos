@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
+- (nada pendiente)
+
+## v1.1.0 (30 nov 2026)
 - Editar el nombre y el correo de un miembro desde Miembros → Editar. El correo se actualiza en todos los eventos de la organización: equipo, actividades, pendientes, reuniones, coordinador de piso y sonido.
 - "Hacer admin" y "Quitar de la organización" se movieron dentro de Editar.
 
