@@ -81,7 +81,8 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .person .em{font-size:13px;color:var(--soft);overflow-wrap:anywhere;margin-top:2px}
 .person .who .role{margin-left:4px;vertical-align:2px}
 .role{font-size:12.5px;font-weight:800;border-radius:99px;padding:2px 9px;background:var(--line);white-space:nowrap}
-.role.admin{background:var(--ink);color:var(--bg)}.role.piso{background:var(--acc2);color:#fff}
+.role.admin{background:var(--ink);color:var(--bg)}.role.piso{background:var(--acc2);color:#fff}.role.sound{background:#7c4dff;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.chips button{min-height:36px;font-size:13.5px;border-radius:99px;padding:0 11px;font-weight:700}
 .person .act{display:flex;gap:4px;align-items:center}
 .person .act button{min-height:36px;font-size:13px;padding:0 10px}
 .shout{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
@@ -187,10 +188,13 @@ const EVQ=[
 const VENQ=[
 {k:'venue.expected',q:'¿Cuántas personas se esperan?',ph:'Niños aproximados',t:'num'},
 {k:'venue.sound',q:'¿Hay que preparar sonido?',t:'choice',opts:['Sí','No']},
+{k:'venue.soundOwner',q:'¿Quién es el encargado de sonido?',t:'person',hint:'Verá la lista de equipo a llevar y podrá marcarla.',when:()=>ev()?.venue?.sound==='Sí'},
+{k:'venue.soundItems',q:'¿Qué equipo de sonido hay que llevar?',t:'area',ph:'Ej. consola, 2 micrófonos inalámbricos, parlantes',hint:'Toca para agregar o escribe. Sepáralo con comas.',chips:'sound',when:()=>ev()?.venue?.sound==='Sí'},
 {k:'venue.coordPiso',q:'¿Quién es el coordinador de piso?',t:'person',hint:'Verá la lista de necesidades de cada actividad y podrá marcar lo que ya está listo.'},
 {k:'venue.notes',q:'¿Algo más sobre el lugar?',ph:'Acceso, mesas, baños, proyector…',t:'area',opt:1}];
 const NEED=['assignee','materials','duration','cost','people'];
-const LBL={assignee:'encargado',materials:'materiales',duration:'duración',cost:'costo',people:'personas',date:'fecha',time:'hora',place:'lugar','venue.expected':'personas esperadas','venue.sound':'sonido','venue.coordPiso':'coordinador de piso'};
+const SOUND=['Consola','Micrófonos inalámbricos','Micrófono de diadema','Bases de micrófono','Parlantes','Monitores','Cables XLR','Cables plug','Extensiones','Regleta','Laptop con pistas','Cable auxiliar','Baterías AA'];
+const LBL={'venue.soundOwner':'encargado de sonido','venue.soundItems':'equipo de sonido',assignee:'encargado',materials:'materiales',duration:'duración',cost:'costo',people:'personas',date:'fecha',time:'hora',place:'lugar','venue.expected':'personas esperadas','venue.sound':'sonido','venue.coordPiso':'coordinador de piso'};
 
 const IC={
 back:'<path d="M15 5l-7 7 7 7"/>',
@@ -231,14 +235,16 @@ const ev=()=>events[cur]||curEv;
 const isAdmin=e=>!!e&&(e.admins||[]).includes(myEmail);
 const isReader=e=>!!e&&!(e.members||[]).includes(myEmail);
 const isPiso=e=>!!e&&!!myEmail&&e.venue?.coordPiso===myEmail;
+const isSound=e=>!!e&&!!myEmail&&e.venue?.sound==='Sí'&&e.venue?.soundOwner===myEmail;
+const canCheckSound=e=>isAdmin(e)||isPiso(e)||isSound(e);
 const isOwner=e=>!!e&&e.owner===user?.uid;
 const canEditItem=it=>isAdmin(ev())||it.assignee===myEmail;
 const canCheck=it=>isAdmin(ev())||isPiso(ev())||it.assignee===myEmail;
 const person=(e,em)=>(e.team||[]).find(p=>p.email===em);
 const pname=(e,em)=>em?(person(e,em)?.name||em.split('@')[0]):'';
 const assignable=e=>e.team||[];
-function roleOf(e,em){if((e.admins||[]).includes(em))return'admin';if(e.venue?.coordPiso===em)return'piso';return Object.values(items).some(i=>i.assignee===em)?'enc':'team'}
-const ROLE={admin:'Coordinador',piso:'Coord. de piso',enc:'Encargado',team:'Sin actividad'};
+function roleOf(e,em){if((e.admins||[]).includes(em))return'admin';if(e.venue?.coordPiso===em)return'piso';if(e.venue?.sound==='Sí'&&e.venue?.soundOwner===em)return'sound';return Object.values(items).some(i=>i.assignee===em)?'enc':'team'}
+const ROLE={admin:'Coordinador',piso:'Coord. de piso',sound:'Sonido',enc:'Encargado',team:'Sin actividad'};
 function myRole(e){if(isAdmin(e))return'admin';if(isPiso(e))return'piso';if(isReader(e))return'reader';return'enc'}
 function tabsFor(e){const r=myRole(e);
   if(r==='admin')return[['schedule','Programa','list'],['needs','Necesidades','needs'],['venue','Lugar','place'],['team','Equipo','team'],['log','Bitácora','log']];
@@ -252,9 +258,11 @@ function fmtDate(d,o){if(!d)return'';return new Date(d+'T12:00').toLocaleDateStr
 function toMin(t){if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m}
 function hhmm(m){m=((m%1440)+1440)%1440;let h=Math.floor(m/60),mm=String(m%60).padStart(2,'0'),ap=h<12?'am':'pm';h=h%12||12;return h+':'+mm+' '+ap}
 const missing=it=>NEED.filter(k=>!(k==='cost'&&isReader(ev()))&&blank(it[k]));
-const evMissing=e=>['date','time','place','venue.expected','venue.sound','venue.coordPiso'].filter(k=>blank(getP(e,k)));
+const evMissing=e=>['date','time','place','venue.expected','venue.sound','venue.coordPiso'].concat(e.venue?.sound==='Sí'?['venue.soundOwner','venue.soundItems']:[]).filter(k=>blank(getP(e,k)));
 const money=n=>'$'+(Number(n)||0).toFixed(2);
-const mats=it=>String(it.materials||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
+const split=t=>String(t||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
+const mats=it=>split(it.materials);
+const addTo=(txt,x)=>{const l=split(txt);if(l.some(y=>y.toLowerCase()===x.toLowerCase()))return txt;return l.concat(x).join(', ')};
 function ordered(){const e=ev(),list=Object.values(items).map(i=>({...i,cost:costs[i.id]?.cost??''})),ord=e.order||[];
   list.sort((a,b)=>{const x=ord.indexOf(a.id),y=ord.indexOf(b.id);return (x<0?1e9:x)-(y<0?1e9:y)||(a.created||0)-(b.created||0)});
   let t=toMin(e.time);list.forEach((it,ix)=>{it.start=t;it.ix=ix;if(t!=null)t+=Number(it.duration)||0});return list}
@@ -320,15 +328,23 @@ function viewSchedule(e,onlyMine){
   const scope=admin&&!onlyMine?all:all.filter(i=>i.assignee===myEmail);
   const pendN=scope.reduce((s,i)=>s+missing(i).filter(k=>admin||k!=='assignee').length,0);
   const drag=admin&&!onlyMine;
-  const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span></div>`
+  const snd=onlyMine&&isSound(e);
+  const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span>${snd?'<span>Sonido</span>':''}</div>${snd?soundCard(e,true):''}`
     :`<div class="sum"><span>${e.time?esc(hhmm(toMin(e.time)))+(total?' – '+esc(hhmm(toMin(e.time)+total)):''):'Sin hora de inicio'}</span><span>${total} min</span>${reader?'':`<span>${money(cost)}</span>`}</div>`;
   return `${head}
   ${reader?'<div class="note">Estás viendo el programa como lector.</div>':''}
   ${pendN&&!reader?`<button class="pend" data-a="fillAll"><span>${pendN} ${pendN===1?'dato pendiente':'datos pendientes'}${admin&&!onlyMine?'':' en lo tuyo'}</span><b>Completar ›</b></button>`:''}
   ${!e.time&&all.length&&admin?'<div class="hint">Pon la hora de inicio en Lugar para ver los horarios.</div>':''}
-  ${shown.length?`<div class="list" id="${drag?'list':'list-ro'}">${shown.map(it=>card(e,it,drag)).join('')}</div><div class="hint">${drag?'Arrastra desde ⋮⋮ para reordenar · ':''}Toca una actividad para ver ${canEditAny(e)?'o editar':'los detalles'}</div>`
+  ${snd&&!shown.length?'':shown.length?`<div class="list" id="${drag?'list':'list-ro'}">${shown.map(it=>card(e,it,drag)).join('')}</div><div class="hint">${drag?'Arrastra desde ⋮⋮ para reordenar · ':''}Toca una actividad para ver ${canEditAny(e)?'o editar':'los detalles'}</div>`
   :`<div class="empty"><h2>${onlyMine?'Nada a tu cargo todavía':admin?'Arma el programa':'Todavía no hay actividades'}</h2><p class="muted">${onlyMine?'Cuando un coordinador te asigne una actividad, aparecerá aquí.':admin?'Toca + para elegir actividades listas o crear una nueva.':'El coordinador las está preparando.'}</p>${admin&&!onlyMine?'<button class="pri" data-a="add">Agregar actividad</button>':''}</div>`}`;
 }
+function soundChips(){return `<div class="chips">${SOUND.map(c=>`<button data-a="sndChip" data-v="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`}
+function soundCard(e,mine){const v=e.venue||{},ms=split(v.soundItems),ch=v.soundChecks||[],can=canCheckSound(e),done=ms.filter(m=>ch.includes(m)).length;
+  return `<section class="need${v.soundReady?' ok':''}"><div class="top"><h3>Sonido</h3>
+    <button class="readyb" data-a="sndReady" aria-pressed="${!!v.soundReady}" ${can?'':'disabled'}>${v.soundReady?'✓ Listo':'Marcar listo'}</button></div>
+    <div class="who">${esc([pname(e,v.soundOwner)||'Sin encargado de sonido',ms.length&&done+' de '+ms.length+' listos'].filter(Boolean).join(' · '))}</div>
+    ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-snd="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Todavía no hay equipo anotado.</div>'}
+    ${mine&&isSound(e)&&!isAdmin(e)?`<details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700">Editar la lista</summary>${field('venue.soundItems','Equipo (separado por comas)',v.soundItems,'area',false)}${soundChips()}</details>`:''}</section>`}
 const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmail);
 
 function viewNeeds(e){
@@ -338,6 +354,7 @@ function viewNeeds(e){
     <div class="prog"><i style="width:${totM?Math.round(doneM/totM*100):0}%"></i></div>
     <div class="small" style="margin-top:8px">${esc([v.expected&&v.expected+' niños esperados',v.sound?'Sonido: '+v.sound:'Sonido: pendiente'].filter(Boolean).join(' · '))}</div>
     ${v.notes?`<div class="small muted" style="margin-top:4px">${esc(v.notes)}</div>`:''}</div>
+  ${v.sound==='Sí'?soundCard(e,false):''}
   ${all.length?all.map(it=>{const ms=mats(it),can=canCheck(it),ch=it.checks||[];
     return `<section class="need${it.ready?' ok':''}"><div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span><h3>${esc(it.name)}</h3>
       <button class="readyb" data-a="ready" data-id="${esc(it.id)}" aria-pressed="${!!it.ready}" ${can?'':'disabled'}>${it.ready?'✓ Listo':'Marcar listo'}</button></div>
@@ -359,6 +376,8 @@ function viewVenue(e){
   <div class="panel"><h2>Evento</h2>${field('name','Nombre',e.name,'text',ro)}<div class="two"><div>${field('date','Fecha',e.date,'date',ro)}</div><div>${field('time','Hora de inicio',e.time,'time',ro)}</div></div>${field('place','Lugar',e.place,'text',ro)}</div>
   <div class="panel"><h2>Lugar</h2>${field('venue.expected','Personas esperadas',v.expected,'number',ro,'inputmode="numeric" min="0"')}
   <label>¿Sonido?</label><div class="seg">${['Sí','No','Pendiente'].map(o=>`<button aria-pressed="${(v.sound||'Pendiente')===o}" data-a="sound" data-v="${o}" ${ro?'disabled':''}>${o}</button>`).join('')}</div>
+  ${v.sound==='Sí'?`<label for="f-venue.soundOwner">Encargado de sonido</label>${personSelect(e,'venue.soundOwner',v.soundOwner,ro)}
+  ${field('venue.soundItems','Equipo de sonido a llevar (separado por comas)',v.soundItems,'area',ro)}${ro?'':soundChips()}`:''}
   <label for="f-venue.coordPiso">Coordinador de piso</label>${personSelect(e,'venue.coordPiso',v.coordPiso,ro)}
   ${field('venue.notes','Notas del lugar',v.notes,'area',ro)}</div>
   ${isOwner(e)?`<div style="text-align:center"><button class="ghost" data-a="delEv">${delArm?'Toca otra vez para borrar el evento':'Borrar evento'}</button></div>`:''}`;
@@ -366,7 +385,7 @@ function viewVenue(e){
 function viewTeam(e){
   const admin=isAdmin(e),link=location.origin+location.pathname+'#'+e.id,nAdm=(e.admins||[]).length;
   const count=em=>Object.values(items).filter(i=>i.assignee===em).length;
-  const team=[...(e.team||[])].sort((a,b)=>'admin piso enc team'.indexOf(roleOf(e,a.email))-'admin piso enc team'.indexOf(roleOf(e,b.email)));
+  const team=[...(e.team||[])].sort((a,b)=>'admin piso sound enc team'.indexOf(roleOf(e,a.email))-'admin piso sound enc team'.indexOf(roleOf(e,b.email)));
   return `<div class="panel"><h2>Equipo</h2><p class="muted small" style="margin:4px 0 6px">Coordinadores (máximo ${MAX_ADMINS}) editan todo. Quien tiene una actividad es encargado. Cualquier otra persona con el enlace ve el programa como lector, sin montos.</p>
   ${team.map(p=>{const own=p.email===e.ownerEmail,r=roleOf(e,p.email),n=count(p.email);
     return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${r}">${own?'Creador':ROLE[r]}</span><div class="em">${esc([n&&n+(n===1?' actividad':' actividades'),admin&&p.email].filter(Boolean).join(' · '))}</div></div>
@@ -400,13 +419,15 @@ function wizard({title,steps,get,set,done,team}){
     else if(s.t==='person'){const tm=team();inp=`${tm.length?`<div class="seg">${tm.map(p=>`<button aria-pressed="${val===p.email}" data-c="${esc(p.email)}">${esc(p.name||p.email)}</button>`).join('')}</div><p class="muted small" style="margin:14px 0 0">O alguien nuevo:</p>`:''}
       <div class="two"><div><label for="wn">Nombre</label><input id="wn" placeholder="Ej. María"></div><div><label for="we">Gmail</label><input id="we" type="email" inputmode="email" autocapitalize="off" placeholder="maria@gmail.com"></div></div><div class="err" id="werr"></div>`}
     else inp=`<input id="wq" type="${s.t==='num'?'number':s.t||'text'}" ${s.t==='num'?'inputmode="decimal" min="0" step="any"':''} value="${esc(val??'')}" placeholder="${esc(s.ph||'')}">`;
+    if(s.chips)inp+=`<div class="chips">${SOUND.map(c=>`<button data-chip="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`;
     sheet(`<div class="sh"><span class="muted small">${esc(title)} · ${i+1} de ${steps.length}</span><button class="ghost" data-w="later">Terminar después</button></div>
     <div class="bar"><i style="width:${(i+1)/steps.length*100}%"></i></div>
     <div class="q">${esc(s.q)}</div>${s.unit?`<p class="muted small" style="margin:0 0 8px">En ${esc(s.unit)}</p>`:''}${s.hint?`<p class="muted small" style="margin:0 0 8px">${esc(s.hint)}</p>`:''}${inp}
     <div class="acts">${i?'<button class="ghost" data-w="back">← Atrás</button>':'<span></span>'}<div class="r">${s.req?'':`<button data-w="skip">${s.opt?'Saltar':'No sé todavía'}</button>`}<button class="pri" data-w="next">${i===steps.length-1?'Listo':'Siguiente'}</button></div></div>`);
     const f=$('#wq');if(f&&matchMedia('(hover:hover)').matches)f.focus();
     $('#layer').querySelectorAll('input').forEach(x=>x.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();go('next')}});
-    $('#layer').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{set(s.k,b.dataset.c);i++;i<steps.length?draw():finish()});
+    $('#layer').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{set(s.k,b.dataset.c);adv(1)});
+    $('#layer').querySelectorAll('[data-chip]').forEach(b=>b.onclick=()=>{const f=$('#wq');f.value=addTo(f.value,b.dataset.chip);b.disabled=true});
     $('#layer').querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>go(b.dataset.w));
   };
   const read=w=>{const s=steps[i];
@@ -417,12 +438,13 @@ function wizard({title,steps,get,set,done,team}){
     if(s.req&&v===''){if(w==='later')return true;f.style.borderColor='var(--acc)';f.focus();return false}
     if(v!==''||!blank(get(s.k)))if(v!==get(s.k))set(s.k,v);return true};
   const finish=()=>{closeSheet();done&&done()};
-  const go=w=>{if(w==='skip'){i++;i<steps.length?draw():finish();return}
+  const ok=j=>!steps[j].when||steps[j].when();
+  const adv=d=>{let j=i+d;while(j>=0&&j<steps.length&&!ok(j))j+=d;if(j<0)return;if(j>=steps.length){finish();return}i=j;draw()};
+  const go=w=>{if(w==='skip'){adv(1);return}
     if(!read(w))return;
     if(w==='later'){finish();return}
-    if(w==='back'){i--;draw();return}
-    i++;i<steps.length?draw():finish()};
-  draw();
+    adv(w==='back'?-1:1)};
+  if(!ok(0))adv(1);else draw();
 }
 function sheet(html){$('#layer').innerHTML=`<div class="veil"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;$('.veil').onclick=e=>{if(e.target.classList.contains('veil'))closeSheet()};$('#layer').oninput=null;$('#layer').onchange=null}
 function closeSheet(){$('#layer').innerHTML='';render()}
@@ -551,6 +573,8 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='edit'){if(!e.target.closest('.grip'))editItem(b.dataset.id)}
   else if(a==='fillAll')fillAll();
   else if(a==='ready'){const it=items[b.dataset.id];if(it&&canCheck(it)){setIt(it,'ready',!it.ready);render()}}
+  else if(a==='sndReady'){const E=ev();if(canCheckSound(E)){setEv('venue.soundReady',!E.venue?.soundReady);render()}}
+  else if(a==='sndChip'){const E=ev();if(isAdmin(E)||isSound(E)){setEv('venue.soundItems',addTo(E.venue?.soundItems,b.dataset.v));render()}}
   else if(a==='venueWiz'){const E=ev();venueWizard(EVQ.filter(s=>s.k!=='name').concat(VENQ).filter(s=>blank(getP(E,s.k))))}
   else if(a==='sound'){setEv('venue.sound',b.dataset.v==='Pendiente'?'':b.dataset.v);render()}
   else if(a==='addShout'){const to=$('#so-to').value.trim(),why=$('#so-why').value.trim();if(!to&&!why)return;setEv('log.shoutouts',[...(ev().log?.shoutouts||[]),{to,why}]);render()}
@@ -564,8 +588,9 @@ $('#app').addEventListener('click',async e=>{
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));const cs=await getDocs(collection(db,'events',id,'costs'));cs.forEach(d=>bt.delete(d.ref));bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id)});
-$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f||!ev()||!isAdmin(ev())||e.target.tagName==='SELECT')return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
+$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
+  if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
   if(!ev()||!isAdmin(ev()))return;
   if(s.tagName==='SELECT'&&s.dataset.f){setEv(s.dataset.f,s.value);if(s.value)addPerson(s.value,pname(ev(),s.value));render()}});

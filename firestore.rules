@@ -31,12 +31,24 @@ service cloud.firestore {
 
       // Only admins (owner and general coordinators) change the event:
       // venue, team, order, bitácora. The owner can never be removed.
-      allow update: if signedIn()
-        && me() in resource.data.admins
-        && request.resource.data.owner == resource.data.owner
-        && request.resource.data.ownerEmail == resource.data.ownerEmail
-        && resource.data.ownerEmail in request.resource.data.admins
-        && resource.data.ownerEmail in request.resource.data.members;
+      allow update: if signedIn() && (
+        (me() in resource.data.admins
+          && request.resource.data.owner == resource.data.owner
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && resource.data.ownerEmail in request.resource.data.admins
+          && resource.data.ownerEmail in request.resource.data.members)
+        || soundEdit()
+      );
+
+      // Sound person edits the sound list and ticks it; floor coordinator only ticks.
+      function soundEdit() {
+        let v = resource.data.get('venue', {});
+        let nv = request.resource.data.get('venue', {});
+        let keys = nv.diff(v).affectedKeys();
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['venue'])
+          && ((v.get('soundOwner', '') == me() && keys.hasOnly(['soundItems', 'soundChecks', 'soundReady']))
+              || (v.get('coordPiso', '') == me() && keys.hasOnly(['soundChecks', 'soundReady'])));
+      }
 
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
 
