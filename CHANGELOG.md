@@ -15,6 +15,7 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 - Las tareas existentes quedan en Sembrar. Cada tarea tiene etapa y se puede mover.
 - Organización: nueva pestaña Tareas con las tareas típicas por etapa (empieza vacía). En un evento se cargan con un toque, y cualquier tarea se puede guardar como típica.
 - Se quitaron las sugerencias de tareas predefinidas.
+- Lo mío se ordena por etapa (Sembrar, Servir, Agradecer), cada una con su color e ícono; incluye las actividades donde participas.
 
 ## v1.2.0 (30 nov 2026)
 - Ya no hay actividades predefinidas: cada organización ve solo las plantillas que crea su equipo. Las categorías se mantienen.

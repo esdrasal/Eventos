@@ -118,6 +118,12 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .meet .cal{align-self:start}
 .mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.mbtns .btn{min-height:38px;font-size:13.5px;padding:0 12px}
 details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
+.stg{margin-bottom:14px}
+.stg>.sh2{display:flex;align-items:center;gap:10px;margin:0 2px 8px}
+.stg>.sh2 .ic{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--sc) 16%,transparent);color:var(--sc);flex:none}
+.stg>.sh2 .ic svg{width:20px;height:20px}
+.stg>.sh2 h2{font-size:20px;color:var(--sc)}.stg>.sh2 .muted{font-size:13px}
+.stg>.sh2 .n{margin-left:auto;font-weight:800;font-size:13px;background:var(--sc);color:#fff;border-radius:99px;padding:1px 9px}
 .prog{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0 4px}.prog i{display:block;height:100%;background:var(--minec)}
 /* home */
 .evlist{display:grid;gap:10px;margin-top:8px}
@@ -381,7 +387,7 @@ function viewEvent(){
   const e=ev(),t=curTab(e),tabs=tabsFor(e);
   const sub=[e.date&&fmtDate(e.date,{weekday:'short',day:'numeric',month:'short'}),e.time&&hhmm(toMin(e.time)),e.place].filter(Boolean).join(' · ');
   const seg=curSeg(e);
-  const body=t==='mine'?viewSchedule(e,true):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='pre'?viewPre(e):t==='prod'?viewProd(e,seg):viewPost(e);
+  const body=t==='mine'?viewMine(e):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='pre'?viewPre(e):t==='prod'?viewProd(e,seg):viewPost(e);
   return topBar(e.name||'Evento sin nombre',sub||'Sin fecha ni lugar',true)+`<main class="page">${body}</main>
   ${t==='prod'&&seg==='guion'&&isAdmin(e)?`<button class="pri fab" data-a="add" aria-label="Agregar actividad">+</button>`:''}
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
@@ -414,6 +420,24 @@ function card(e,it,drag){
     ${m.length&&!isReader(e)?`<span class="miss">Falta: ${esc(m.map(k=>LBL[k]).join(', '))}</span>`:''}</div>
     ${drag?`<div class="grip" aria-label="Arrastrar para mover">${ic('grip',1)}</div>`:'<div style="width:8px"></div>'}</div>`;
 }
+// "Lo mío": everything assigned to me, grouped by stage so each one looks different.
+const STAGE_LOOK={pre:{c:'#1d8a52',i:'seed'},prod:{c:'#ff6b1a',i:'list'},post:{c:'#d9468f',i:'heart'}};
+function viewMine(e){
+  const all=ordered(),mine=t=>t.assignee===myEmail;
+  const acts=all.filter(i=>i.assignee===myEmail||(i.crew||[]).some(p=>p.email&&p.email===myEmail));
+  const snd=isSound(e),pendN=all.filter(i=>i.assignee===myEmail).reduce((s,i)=>s+missing(i).filter(k=>k!=='assignee').length,0);
+  const sec=st=>{const ts=Object.values(tasks).filter(t=>mine(t)&&stageOf(t)===st),open=ts.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')),done=ts.filter(t=>t.done);
+    const extra=st==='prod'?(snd?soundCard(e,true):'')+(acts.length?`<div class="list">${acts.map(it=>card(e,it,false)).join('')}</div>`:''):'';
+    const n=open.length+(st==='prod'?acts.length+(snd?1:0):0);
+    if(!ts.length&&!extra)return'';const L=STAGE_LOOK[st],lab=STAGES.find(x=>x[0]===st)[1];
+    const when=st==='pre'?(e.date?'hasta el '+dShort(e.date):'antes del evento'):st==='prod'?(e.date?dShort(e.date):'el día del evento'):'después del evento';
+    return `<section class="stg" style="--sc:${L.c}"><div class="sh2"><span class="ic">${ic(L.i)}</span><div><h2>${lab}</h2><div class="muted">${esc(STAGE_HINT[st])} · ${esc(when)}</div></div>${n?`<span class="n">${n}</span>`:''}</div>
+      ${st==='prod'&&pendN?`<button class="pend" data-a="fillAll"><span>${pendN} ${pendN===1?'dato pendiente':'datos pendientes'} en tus actividades</span><b>Completar ›</b></button>`:''}
+      ${open.length||done.length?`<div class="panel">${open.map(t=>taskRow(e,t,false,true)).join('')||'<p class="muted small" style="margin:0">Tareas listas.</p>'}${done.length?`<details><summary>Completadas (${done.length})</summary>${done.map(t=>taskRow(e,t,false,true)).join('')}</details>`:''}</div>`:''}
+      ${extra}</section>`};
+  const body=['pre','prod','post'].map(sec).join('');
+  return body||`<div class="empty"><h2>Nada a tu cargo todavía</h2><p class="muted">Cuando un coordinador te asigne una tarea o una actividad, aparecerá aquí, ordenada por etapa.</p></div>`;
+}
 function viewSchedule(e,onlyMine){
   const all=ordered(),admin=isAdmin(e),reader=isReader(e);
   const total=all.reduce((s,i)=>s+(Number(i.duration)||0),0),cost=all.reduce((s,i)=>s+(Number(i.cost)||0),0);
@@ -445,9 +469,9 @@ const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmai
 /* ---------- tareas y reuniones ---------- */
 const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
 const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
-function taskRow(e,t,showStage){const late=!t.done&&t.due&&t.due<today();
+function taskRow(e,t,showStage,noWho){const late=!t.done&&t.due&&t.due<today();
   return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canTask(t)?'':'disabled'} aria-label="Listo">
-  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',t.assignee?esc(pname(e,t.assignee)):'Sin encargado',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
+  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',noWho?'':t.assignee?esc(pname(e,t.assignee)):'Sin encargado',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
 function gcal(m,e){if(!m.date||!m.time)return'';const f=(d,mi)=>{const x=new Date(d+'T00:00');x.setMinutes(mi);const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`};
   const st=toMin(m.time),q=new URLSearchParams({action:'TEMPLATE',text:m.title||'Reunión',dates:f(m.date,st)+'/'+f(m.date,st+(Number(m.duration)||60)),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone,
     details:[e.name&&'Evento: '+e.name,m.notes].filter(Boolean).join('\n\n'),location:m.place||''});
