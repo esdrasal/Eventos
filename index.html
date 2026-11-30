@@ -91,6 +91,9 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .person .act button{min-height:36px;font-size:13px;padding:0 10px}
 .shout{display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line)}
 .shout b{white-space:nowrap}
+.code{font-family:var(--disp);font-size:clamp(34px,11vw,48px);font-weight:800;letter-spacing:.08em;text-align:center;background:var(--bg);border:2px dashed var(--line);border-radius:14px;padding:6px 0 2px}
+.btn{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;font-weight:800;text-decoration:none;border:2px solid var(--line);background:var(--card);color:var(--ink)}
+.btn.wa{background:#1fa855;border-color:#1fa855;color:#fff}
 .link{display:flex;gap:8px;margin-top:8px}.link input{font-size:14px}
 /* needs */
 .need{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:10px 12px;margin-bottom:10px}
@@ -157,7 +160,7 @@ const firebaseConfig = {
 
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,onAuthStateChanged,signOut,deleteUser,reauthenticateWithPopup} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
-import {getFirestore,collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,getDocs,writeBatch} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+import {getFirestore,collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,getDoc,getDocs,writeBatch,arrayUnion} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
@@ -299,7 +302,7 @@ function topBar(title,sub,back){
   ${menuOpen?`<div class="menu"><div class="em">${esc(myEmail)}</div><button class="ghost" data-a="logout">Cerrar sesión</button><a class="mlink" href="privacidad.html">Política de privacidad</a><button class="ghost" data-a="delAcct" style="color:var(--warn)">Eliminar mi cuenta</button></div>`:''}</div></header>`;
 }
 const G='<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>';
-function viewLogin(){return `<div class="hero"><div><h1>Planificador de actividades</h1><p class="muted">Entra con tu cuenta de Google para ver el programa de tus eventos y lo que tienes a cargo.</p><button class="gbtn" data-a="login">${G} Entrar con Google</button><div class="err" id="loginErr"></div></div></div>`}
+function viewLogin(){return `<div class="hero"><div><h1>Planificador de actividades</h1><p class="muted">Entra con tu cuenta de Google para ver el programa de tus eventos y lo que tienes a cargo.${location.hash.startsWith('#j-')?' Después de entrar te unirás a la organización que te invitó.':''}</p><button class="gbtn" data-a="login">${G} Entrar con Google</button><div class="err" id="loginErr"></div></div></div>`}
 function viewNoAccess(){return `<div class="empty"><h2>No encontramos este evento</h2><p class="muted">Puede que el enlace esté incompleto o que el evento se haya borrado.</p><button data-a="home">Ver mis eventos</button></div>`}
 
 function evRow(e,lbl){return `<button class="ev" data-a="open" data-id="${esc(e.id)}">
@@ -315,7 +318,8 @@ function viewHome(){
   ${!(loaded&&orgsLoaded)?'<p class="muted">Cargando…</p>':`${ol.length?`<div class="evlist">${ol.map(o=>{const up=(o.events||[]).filter(x=>!x.date||x.date>=today()).length;
     return `<button class="ev" data-a="openOrg" data-id="${esc(o.id)}"><div class="cal org">${esc((o.name||'?').trim()[0].toUpperCase())}</div>
     <div><h3>${esc(o.name)}</h3><div class="meta">${esc([(o.events||[]).length+((o.events||[]).length===1?' evento':' eventos'),up&&up+' por venir',isOrgAdmin(o)?'Administras':'Miembro'].filter(Boolean).join(' · '))}</div></div></button>`}).join('')}</div>`
-  :`<div class="empty"><h2>Crea tu organización</h2><p class="muted">Tu iglesia o ministerio. Dentro organizas los eventos con tu equipo, que se queda guardado para el siguiente evento.</p><button class="pri" data-a="newOrg">Crear organización</button></div>`}
+  :`<div class="empty"><h2>Crea o únete a una organización</h2><p class="muted">Tu iglesia o ministerio. Dentro organizas los eventos con tu equipo, que se queda guardado para el siguiente evento.</p><div style="display:grid;gap:8px;max-width:280px;margin:0 auto"><button class="pri" data-a="newOrg">Crear organización</button><button data-a="join">Tengo un código</button></div></div>`}
+  ${ol.length?'<button class="ghost" style="width:100%;margin-top:8px" data-a="join">Unirme con un código</button>':''}
   ${others.length?`<h2 style="margin:22px 0 8px;font-size:18px">Eventos compartidos contigo</h2><div class="evlist">${others.map(e=>evRow(e,lbl(e))).join('')}</div>`:''}`}</div>
   ${loaded&&orgsLoaded?`<button class="pri fab" data-a="newOrg" aria-label="Nueva organización">+</button>`:''}`;
 }
@@ -331,7 +335,14 @@ function viewOrg(){
     ${past.length?`<h2 style="margin:22px 0 8px;font-size:18px">Pasados</h2><div class="evlist">${past.map(e=>evRow(e,'')).join('')}</div>`:''}`
     :`<div class="empty"><h2>${admin?'Primer evento':'Todavía no hay eventos'}</h2><p class="muted">${admin?'Toca + para crear un evento de esta organización.':'Un administrador los está preparando.'}</p>${admin?'<button class="pri" data-a="newEv">Crear evento</button>':''}</div>`;
   else{const team=[...(o.team||[])].sort((a,b)=>((o.admins||[]).includes(b.email)-(o.admins||[]).includes(a.email))||(a.name||'').localeCompare(b.name||''));
-    body=`<div class="panel"><h2>Miembros</h2><p class="muted small" style="margin:4px 0 6px">Los administradores crean eventos y pueden editar todos. Los miembros aparecen para asignarles actividades.</p>
+    if(admin&&!o.code&&orgsLoaded)setTimeout(()=>newCode(o),0);
+    const msg=encodeURIComponent(`Únete a ${o.name} en el Planificador de actividades: ${joinLink(o.code||'')}  (código ${fmtCode(o.code)})`);
+    body=`<div class="panel invite"><h2>Invitar</h2><p class="muted small" style="margin:4px 0 8px">Comparte el código o el enlace. Quien lo use entra como miembro.</p>
+    ${o.code?`<div class="code">${esc(fmtCode(o.code))}</div>
+    <div class="two" style="margin-top:10px"><a class="btn wa" href="https://wa.me/?text=${msg}" target="_blank" rel="noopener">WhatsApp</a><button data-a="copyJoin">Copiar enlace</button></div>
+    ${admin?`<button class="ghost" style="width:100%;margin-top:6px" data-a="newCode">${codeArm?'Toca otra vez: el código actual dejará de funcionar':'Cambiar código'}</button>`:''}`
+    :`<p class="muted small">${admin?'Creando código…':'Un administrador todavía no ha creado el código.'}</p>`}</div>
+    <div class="panel"><h2>Miembros</h2><p class="muted small" style="margin:4px 0 6px">Los administradores crean eventos y pueden editar todos. Los miembros aparecen para asignarles actividades.</p>
     ${team.map(p=>{const own=p.email===o.ownerEmail,adm=(o.admins||[]).includes(p.email);
       return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${adm?'admin':''}">${own?'Creador':adm?'Administrador':'Miembro'}</span><div class="em">${esc(p.email)}</div></div>
       ${admin&&!own?`<div class="act">${adm?`<button class="ghost" data-a="orgUnadmin" data-em="${esc(p.email)}">Quitar admin</button>`:`<button data-a="orgAdmin" data-em="${esc(p.email)}">Hacer admin</button>`}<button class="ghost ib" data-a="orgRm" data-em="${esc(p.email)}" aria-label="Quitar de la organización">×</button></div>`:''}</div>`}).join('')}</div>
@@ -613,13 +624,49 @@ function newOrg(){
         custom:first?(catalog.custom||[]):[],events:first?legacy.map(e=>({id:e.id,name:e.name||'',date:e.date||'',time:e.time||'',place:e.place||''})):[],created:Date.now()};
       if(first)legacy.forEach(e=>(e.team||[]).forEach(p=>{if(!data.members.includes(p.email)){data.members.push(p.email);data.team.push(p)}}));
       orgs[id]={id,...data};openOrg(id);
-      try{await setDoc(doc(db,'orgs',id),data);if(first)for(const e of legacy){e.orgId=id;await updateDoc(doc(db,'events',e.id),{orgId:id})}}
+      try{await setDoc(doc(db,'orgs',id),data);newCode(orgs[id]);if(first)for(const e of legacy){e.orgId=id;await updateDoc(doc(db,'events',e.id),{orgId:id})}}
       catch(err){console.error(err);setStatus('No se pudo crear la organización')}}});
 }
 function orgSetAdmin(email,on){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;const admins=(o.admins||[]).filter(x=>x!==email);if(on)admins.push(email);o.admins=admins;queue('orgs/'+o.id,{admins})}
 function orgRemove(email){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;o.team=(o.team||[]).filter(p=>p.email!==email);o.members=(o.members||[]).filter(x=>x!==email);o.admins=(o.admins||[]).filter(x=>x!==email);
   queue('orgs/'+o.id,{team:o.team,members:o.members,admins:o.admins})}
 function orgAdd(email,name){const o=orgs[curOrg];if(!o||(o.members||[]).includes(email))return;o.team=[...(o.team||[]),{email,name}];o.members=[...(o.members||[]),email];queue('orgs/'+o.id,{team:o.team,members:o.members})}
+const ALPH='ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const genCode=()=>Array.from(crypto.getRandomValues(new Uint32Array(6)),n=>ALPH[n%ALPH.length]).join('');
+const fmtCode=c=>c?c.slice(0,3)+'-'+c.slice(3):'';
+const cleanCode=c=>String(c||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const joinLink=c=>location.origin+location.pathname+'#j-'+c;
+let codeBusy=false,codeArm=false;
+// Gives the organization a new join code; the old one stops working.
+async function newCode(o){
+  if(codeBusy||!isOrgAdmin(o))return;codeBusy=true;const old=o.code;
+  try{for(let t=0;t<5;t++){const c=genCode();
+      try{await setDoc(doc(db,'codes',c),{orgId:o.id,name:o.name||''})}catch(e){if(e.code==='permission-denied')continue;throw e}
+      o.code=c;await updateDoc(doc(db,'orgs',o.id),{code:c});if(old)deleteDoc(doc(db,'codes',old)).catch(()=>{});break}}
+  catch(e){console.error(e);setStatus('No se pudo crear el código')}
+  codeBusy=false;render();
+}
+function joinSheet(pre){
+  sheet(`<div class="sh"><h2>Unirme a una organización</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted" style="margin:6px 0 0">Pide el código a alguien de la organización. Son 6 letras y números.</p>
+  <label for="jc">Código</label><input id="jc" value="${esc(fmtCode(cleanCode(pre)))}" placeholder="ABC-123" autocapitalize="characters" autocomplete="off" style="font-size:22px;letter-spacing:.12em;text-transform:uppercase">
+  <div id="jres"></div><div class="err" id="jerr"></div>
+  <div class="acts"><span></span><div class="r"><button class="pri" data-x="look">Buscar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  const look=async()=>{const c=cleanCode($('#jc').value);$('#jerr').textContent='';
+    if(c.length!==6){$('#jerr').textContent='El código tiene 6 letras y números.';return}
+    let d;try{d=await getDoc(doc(db,'codes',c))}catch(e){$('#jerr').textContent='No se pudo buscar. Revisa tu conexión.';return}
+    if(!d.exists()){$('#jerr').textContent='No encontramos ese código. Puede que lo hayan cambiado.';return}
+    const {orgId,name}=d.data();
+    if(orgs[orgId]){closeSheet();openOrg(orgId);return}
+    $('#jres').innerHTML=`<div class="panel" style="margin-top:14px"><div class="muted small">Organización</div><h2>${esc(name||'Sin nombre')}</h2><p class="muted small" style="margin:6px 0 0">Entrarás como miembro: verás sus eventos y te podrán asignar actividades.</p></div>`;
+    const b=$('[data-x=look]');b.textContent='Unirme';b.onclick=async()=>{b.disabled=true;b.textContent='Uniéndote…';
+      try{await updateDoc(doc(db,'orgs',orgId),{members:arrayUnion(myEmail),team:arrayUnion({email:myEmail,name:user.displayName||myEmail.split('@')[0]}),joinCode:c});
+        history.replaceState(null,'',location.pathname+'#o-'+orgId);closeSheet();curOrg=orgId;orgTab='events';render()}
+      catch(e){console.error(e);b.disabled=false;b.textContent='Unirme';$('#jerr').textContent='No se pudo. Puede que el código haya cambiado.'}}};
+  $('[data-x=look]').onclick=look;$('#jc').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();$('[data-x=look]').click()}};
+  if(cleanCode(pre).length===6)look();
+}
 function openOrg(id){cur=null;stopEvent();curOrg=id;orgTab='events';if(location.hash!=='#o-'+id)location.hash='o-'+id;render();scrollTo(0,0)}
 
 /* ---------- account deletion (required by Google Play) ---------- */
@@ -643,7 +690,7 @@ async function deleteAccount(mine,myOrgs=[]){
   for(const e of mine){const bt=writeBatch(db);
     for(const sub of ['items','costs']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
     bt.delete(doc(db,'events',e.id,'private','finance'));bt.delete(doc(db,'events',e.id));await bt.commit()}
-  for(const o of myOrgs)await deleteDoc(doc(db,'orgs',o.id));
+  for(const o of myOrgs){if(o.code)await deleteDoc(doc(db,'codes',o.code)).catch(()=>{});await deleteDoc(doc(db,'orgs',o.id))}
   [unsubOrgs].forEach(f=>f&&f());
   await deleteDoc(doc(db,'users',user.uid));
   await deleteUser(u);
@@ -653,7 +700,7 @@ async function deleteAccount(mine,myOrgs=[]){
 /* ---------- clicks & inputs ---------- */
 $('#app').addEventListener('click',async e=>{
   const b=e.target.closest('[data-a]');if(!b){if(menuOpen&&!e.target.closest('.menu')){menuOpen=false;render()}return}const a=b.dataset.a;
-  if(a!=='delEv')delArm=false;if(a!=='menu'&&a!=='logout'&&menuOpen){menuOpen=false}
+  if(a!=='delEv')delArm=false;if(a!=='newCode')codeArm=false;if(a!=='menu'&&a!=='logout'&&menuOpen){menuOpen=false}
   if(a==='login'){const p=new GoogleAuthProvider();p.setCustomParameters({prompt:'select_account'});
     try{await signInWithPopup(auth,p)}catch(err){if(['auth/popup-blocked','auth/operation-not-supported-in-this-environment','auth/cancelled-popup-request'].includes(err.code))signInWithRedirect(auth,p);else if(err.code!=='auth/popup-closed-by-user'){const x=$('#loginErr');if(x)x.textContent='No se pudo entrar: '+err.code}}}
   else if(a==='menu'){menuOpen=!menuOpen;render()}
@@ -661,6 +708,9 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='delAcct'){menuOpen=false;render();confirmDelete()}
   else if(a==='newEv')newEvent(curOrg);
   else if(a==='newOrg')newOrg();
+  else if(a==='join')joinSheet('');
+  else if(a==='newCode'){if(!codeArm){codeArm=true;render();return}codeArm=false;newCode(orgs[curOrg])}
+  else if(a==='copyJoin'){try{await navigator.clipboard.writeText(joinLink(orgs[curOrg].code));b.textContent='Copiado'}catch(_){b.textContent=joinLink(orgs[curOrg].code)}}
   else if(a==='openOrg')openOrg(b.dataset.id);
   else if(a==='orgTab'){orgTab=b.dataset.t;render();scrollTo(0,0)}
   else if(a==='orgAdmin'){orgSetAdmin(b.dataset.em,true);render()}
@@ -690,7 +740,7 @@ $('#app').addEventListener('click',async e=>{
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));const cs=await getDocs(collection(db,'events',id,'costs'));cs.forEach(d=>bt.delete(d.ref));bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id)});
-$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){orgs[curOrg].name=e.target.value;queue('orgs/'+curOrg,{name:e.target.value});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
+$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){const o=orgs[curOrg];o.name=e.target.value;queue('orgs/'+curOrg,{name:o.name});if(o.code)queue('codes/'+o.code,{name:o.name});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
   if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
@@ -732,14 +782,14 @@ function subEvents(){
   },err=>{console.error(err);loaded=true;render()});
   unsubCat=onSnapshot(doc(db,'users',user.uid),d=>{catalog={custom:[],visited:[],...(d.data()||{})};if(!cur&&!$('#layer').innerHTML)render()},console.error);
 }
-function route(){const h=location.hash.slice(1);if(!user)return;if(h.startsWith('o-')){if(h.slice(2)!==curOrg||cur)openOrg(h.slice(2))}else if(h&&h!==cur)openEvent(h)}
+function route(){const h=location.hash.slice(1);if(!user)return;if(h.startsWith('j-')){history.replaceState(null,'',location.pathname);joinSheet(h.slice(2));return}if(h.startsWith('o-')){if(h.slice(2)!==curOrg||cur)openOrg(h.slice(2))}else if(h&&h!==cur)openEvent(h)}
 window.addEventListener('hashchange',route);
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,u=>{
   [unsubEvents,unsubCat,unsubOrgs].forEach(f=>f&&f());stopEvent();
   user=u;myEmail=low(u?.email);events={};items={};orgs={};loaded=false;orgsLoaded=false;curOrg=null;
-  if(u){subOrgs();subEvents();const h=location.hash.slice(1);if(h.startsWith('o-'))curOrg=h.slice(2);else if(h){cur=h;subItems(h)}}else cur=null;
+  if(u){subOrgs();subEvents();const h=location.hash.slice(1);if(h.startsWith('j-'))setTimeout(route,0);else if(h.startsWith('o-'))curOrg=h.slice(2);else if(h){cur=h;subItems(h)}}else cur=null;
   render();
 });
 </script>

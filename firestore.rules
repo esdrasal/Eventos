@@ -35,8 +35,27 @@ service cloud.firestore {
         || (me() in resource.data.members
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['custom', 'events', 'team', 'members'])
           && request.resource.data.members.hasAll(resource.data.members))
+        // Anyone with the organization's current code can add only themselves.
+        || (!(me() in resource.data.members)
+          && resource.data.get('code', '') != ''
+          && request.resource.data.get('joinCode', '') == resource.data.code
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['members', 'team', 'joinCode'])
+          && request.resource.data.members.hasAll(resource.data.members)
+          && request.resource.data.members.size() == resource.data.members.size() + 1
+          && me() in request.resource.data.members
+          && request.resource.data.team.hasAll(resource.data.team)
+          && request.resource.data.team.size() == resource.data.team.size() + 1)
       );
       allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    // Join codes: whoever knows a code can look it up (never list them).
+    match /codes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn() && me() in org(request.resource.data.orgId).admins;
+      allow update: if signedIn() && me() in org(resource.data.orgId).admins
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name']);
+      allow delete: if signedIn() && me() in org(resource.data.orgId).admins;
     }
 
     match /events/{eventId} {
