@@ -183,15 +183,8 @@ const MAX_ADMINS=2;
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 
 const CATS={'Drama':'#d9468f','Alabanza':'#7c4dff','Historia bíblica':'#2f6fe0','Juegos':'#1d9a5b','Manualidades':'#e08a00','Versículo':'#0f9bb0','Logística':'#6b7280'};
-const BASE=[
-['Drama','Silla del pecado',10,'Silla, carteles con pecados, vestuario'],['Drama','Sketch corto',10,'Vestuario básico'],['Drama','Mimo',8,'Maquillaje blanco, guantes, pista'],['Drama','Títeres',12,'Títeres, teatrino, guion'],
-['Alabanza','Cantos con mímica',15,'Pistas, micrófonos'],['Alabanza','Canto de bienvenida',5,'Pista'],
-['Historia bíblica','Narración con imágenes',15,'Láminas o proyector'],['Historia bíblica','Historia con disfraces',15,'Disfraces'],
-['Juegos','Carrera de relevos',15,'Conos, pañuelos'],['Juegos','Rally bíblico',20,'Pistas impresas, premios'],['Juegos','Globos con preguntas',10,'Globos, papelitos'],
-['Manualidades','Manualidad con papel',20,'Papel de colores, tijeras, pegamento'],['Manualidades','Colorear',15,'Hojas impresas, crayolas'],
-['Versículo','Memorizar versículo con dinámica',10,'Cartel del versículo'],
-['Logística','Bienvenida y registro',15,'Lista, gafetes, plumones'],['Logística','Oración',5,''],['Logística','Merienda',15,'Refrigerio, vasos, servilletas'],['Logística','Anuncios',5,''],['Logística','Despedida',5,'']
-].map(([cat,name,duration,materials])=>({cat,name,duration,materials}));
+// No built-in activities: each organization only sees the templates its own team creates.
+const BASE=[];
 const DETAILQ=[
 {k:'materials',q:'¿Qué materiales se van a usar?',ph:'Sepáralos con comas: silla, carteles, vestuario',t:'area'},
 {k:'duration',q:'¿Cuánto dura?',ph:'Minutos',t:'num',unit:'minutos'},
@@ -626,21 +619,38 @@ function allTemplates(){return BASE.concat(myCustom().map(c=>({...c,custom:1})))
 function openAdd(){
   const draw=(q='')=>{const ql=q.toLowerCase(),all=allTemplates(),t=all.map((x,ix)=>({...x,ix})).filter(x=>!ql||(x.name+' '+x.cat).toLowerCase().includes(ql));
     const cats=[...new Set(Object.keys(CATS).concat(t.map(x=>x.cat)))].filter(c=>t.some(x=>x.cat===c));
+    if(!all.length){$('#tplbox').innerHTML=`<div class="empty" style="margin-top:14px"><h3>Todavía no hay plantillas</h3><p class="muted small">Crea una actividad y quedará guardada para todo el equipo de esta organización. Solo la ve tu organización.</p></div>`;return}
     $('#tplbox').innerHTML=cats.map(c=>`<div class="cat"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)}</h3><div class="tpl">${t.filter(x=>x.cat===c).map(x=>
       `<button data-t="${x.ix}">${esc(x.name)}${x.custom?`<span class="x" data-del="${x.ix}" aria-label="Quitar de mis plantillas">×</span>`:''}</button>`).join('')}</div></div>`).join('')||'<p class="muted">No hay coincidencias. Créala como nueva.</p>';
   };
   sheet(`<div class="sh"><h2>Agregar actividad</h2><button class="ghost" data-x="close">Cerrar</button></div>
-  <div class="search"><input id="tq" placeholder="Buscar… ej. silla, juego, merienda"></div>
-  <button class="pri" style="width:100%;margin-top:8px" data-x="new">+ Crear actividad nueva</button><div id="tplbox"></div>`);
+  <div class="search"><input id="tq" placeholder="Buscar en tus plantillas"></div>
+  <button class="pri" style="width:100%;margin-top:8px" data-x="new">+ Crear actividad nueva</button><div id="tplbox"></div>
+  <button class="ghost small" style="width:100%;margin-top:10px" data-imp="1">Importar plantillas desde una lista</button>`);
+  $('#layer').querySelectorAll('[data-imp]').forEach(b=>b.onclick=importTemplates);
   draw();
   $('#tq').oninput=e=>draw(e.target.value);
   $('[data-x=close]').onclick=closeSheet;
   $('[data-x=new]').onclick=()=>createCustom($('#tq').value.trim());
-  $('#tplbox').onclick=e=>{const all=allTemplates(),d=e.target.closest('[data-del]');
+  $('#tplbox').onclick=e=>{if(e.target.closest('[data-imp]')){importTemplates();return}const all=allTemplates(),d=e.target.closest('[data-del]');
     if(d){e.stopPropagation();const x=all[+d.dataset.del];setCustom(myCustom().filter(c=>!(c.name===x.name&&c.cat===x.cat)));draw($('#tq').value);return}
     const b=e.target.closest('[data-t]');if(b)addItem(all[+b.dataset.t])};
 }
 
+// Paste a list (one per line): Categoría | Nombre | minutos | materiales
+function importTemplates(){
+  sheet(`<div class="sh"><h2>Importar plantillas</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:6px 0 0">Una actividad por línea: <b>Categoría | Nombre | minutos | materiales</b>. Los minutos y materiales son opcionales. Solo las verá esta organización.</p>
+  <textarea id="impt" style="min-height:220px;font-size:15px" placeholder="Drama | Mi drama | 10 | silla, carteles"></textarea>
+  <div class="err" id="imperr"></div><div class="acts"><span></span><div class="r"><button class="pri" data-x="go">Importar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=go]').onclick=()=>{const cur0=myCustom(),out=[...cur0];let n=0;
+    $('#impt').value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{const [cat,name,dur,...m]=l.split('|').map(x=>x.trim());
+      if(!cat||!name)return;if(out.some(c=>c.name.toLowerCase()===name.toLowerCase()&&c.cat.toLowerCase()===cat.toLowerCase()))return;
+      out.push({cat,name,duration:dur&&!isNaN(+dur)?+dur:'',materials:m.join('|')});n++});
+    if(!n){$('#imperr').textContent='No encontré líneas nuevas con el formato Categoría | Nombre.';return}
+    setCustom(out);closeSheet();setStatus(n+(n===1?' plantilla importada':' plantillas importadas'));openAdd()};
+}
 function createCustom(name){
   const o={name,cat:''};
   wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[
