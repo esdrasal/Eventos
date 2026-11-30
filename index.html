@@ -288,6 +288,7 @@ function toMin(t){if(!t)return null;const[h,m]=t.split(':').map(Number);return h
 function hhmm(m){m=((m%1440)+1440)%1440;let h=Math.floor(m/60),mm=String(m%60).padStart(2,'0'),ap=h<12?'am':'pm';h=h%12||12;return h+':'+mm+' '+ap}
 const missing=it=>NEED.filter(k=>!(k==='cost'&&isReader(ev()))&&blank(it[k]));
 const evMissing=e=>['date','time','place','venue.expected','venue.sound','venue.coordPiso'].concat(e.venue?.sound==='Sí'?['venue.soundOwner','venue.soundItems']:[]).filter(k=>blank(getP(e,k)));
+const ppl=n=>n+(Number(n)===1?' persona':' personas');
 const money=n=>'$'+(Number(n)||0).toFixed(2);
 const split=t=>String(t||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
 const mats=it=>split(it.materials);
@@ -383,7 +384,7 @@ function card(e,it,drag){
   return `<div class="card${own?' mine':''}" tabindex="0" data-a="edit" data-id="${esc(it.id)}"><div>
     <div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span>${it.duration?`<span class="dur">· ${esc(it.duration)} min</span>`:''}${own?'<span class="tu">Tú</span>':''}<span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'}">${esc(it.cat||'Otra')}</span></div>
     <h3>${esc(it.name)}</h3>
-    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&it.people+' personas',!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
+    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
     ${ms.length?`<div class="meta">${esc(ms.join(', '))}</div>`:''}
     ${m.length&&!isReader(e)?`<span class="miss">Falta: ${esc(m.map(k=>LBL[k]).join(', '))}</span>`:''}</div>
     ${drag?`<div class="grip" aria-label="Arrastrar para mover">${ic('grip',1)}</div>`:'<div style="width:8px"></div>'}</div>`;
@@ -493,7 +494,7 @@ function viewNeeds(e){
   ${all.length?all.map(it=>{const ms=mats(it),can=canCheck(it),ch=it.checks||[];
     return `<section class="need${it.ready?' ok':''}"><div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span><h3>${esc(it.name)}</h3>
       <button class="readyb" data-a="ready" data-id="${esc(it.id)}" aria-pressed="${!!it.ready}" ${can?'':'disabled'}>${it.ready?'✓ Listo':'Marcar listo'}</button></div>
-      <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&it.people+' personas',it.duration&&it.duration+' min'].filter(Boolean).join(' · '))}</div>
+      <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),it.duration&&it.duration+' min'].filter(Boolean).join(' · '))}</div>
       ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-chk="${esc(it.id)}" data-m="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Sin materiales anotados</div>'}
       ${it.notes?`<div class="small muted" style="margin-top:6px">Nota: ${esc(it.notes)}</div>`:''}</section>`}).join('')
   :'<div class="empty"><p class="muted">Todavía no hay actividades.</p></div>'}`;
@@ -671,7 +672,7 @@ function editItem(id){
   if(!can){const ms=mats(it);
     sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="ghost" data-x="close">Cerrar</button></div>
     <div class="q">${esc(it.name)}</div>
-    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',it.people&&it.people+' personas',!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
+    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
     ${ms.length?`<h3>Materiales</h3><ul style="margin:6px 0 12px;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
     ${it.notes?`<h3>Notas</h3><p style="margin:6px 0">${esc(it.notes)}</p>`:''}`);
     $('[data-x=close]').onclick=closeSheet;return}
