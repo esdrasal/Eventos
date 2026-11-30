@@ -1,4 +1,4 @@
-# Planificador de actividades: versión con Google
+# Planificador de eventos: versión con Google
 
 Todos entran con su cuenta de Gmail y cada quien ve la vista de su rol:
 
