@@ -339,7 +339,8 @@ function viewOrg(){
   const evs=[...(o.events||[])].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
   const up=evs.filter(x=>!x.date||x.date>=today()),past=evs.filter(x=>x.date&&x.date<today()).reverse();
   let body;
-  if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
+  if(t==='acts')body=viewOrgActs(o,admin);
+  else if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
     ${past.length?`<h2 style="margin:22px 0 8px;font-size:18px">Pasados</h2><div class="evlist">${past.map(e=>evRow(e,'')).join('')}</div>`:''}`
     :`<div class="empty"><h2>${admin?'Primer evento':'Todavía no hay eventos'}</h2><p class="muted">${admin?'Toca + para crear un evento de esta organización.':'Un administrador los está preparando.'}</p>${admin?'<button class="pri" data-a="newEv">Crear evento</button>':''}</div>`;
   else{const team=[...(o.team||[])].sort((a,b)=>((o.admins||[]).includes(b.email)-(o.admins||[]).includes(a.email))||(a.name||'').localeCompare(b.name||''));
@@ -359,8 +360,8 @@ function viewOrg(){
     <p class="muted small">Cuando entre con ese Gmail, verá esta organización.</p></div>
     ${admin?`<div class="panel"><h2>Nombre</h2>${field('org.name','Nombre de la organización',o.name,'text',false)}</div>`:''}`}
   return topBar(o.name||'Organización',admin?'Administras':'Miembro',true)+`<main class="page">${body}</main>
-  ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}
-  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
+  ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}${t==='acts'&&admin?`<button class="pri fab" data-a="tplNew" aria-label="Nueva actividad">+</button>`:''}
+  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team'],['acts','Actividades','tasks']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
 function viewEvent(){
@@ -638,6 +639,33 @@ function openAdd(){
 }
 
 // Paste a list (one per line): Categoría | Nombre | minutos | materiales
+function viewOrgActs(o,admin){
+  const l=(o.custom||[]).map((x,i)=>({...x,i}));
+  const cats=[...new Set(Object.keys(CATS).concat(l.map(x=>x.cat)))];
+  return `<div class="panel"><h2>Actividades</h2><p class="muted small" style="margin:4px 0 0">Plantillas de esta organización: aparecen al armar el programa de cualquier evento. Solo las ve tu organización.</p>
+  ${admin?`<div class="mbtns" style="margin-top:10px"><button data-a="tplImp">Importar lista</button></div>`:''}</div>
+  ${l.length?cats.map(c=>{const xs=l.filter(x=>x.cat===c);return `<div class="panel"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)} <span class="muted small" style="font-weight:600">· ${xs.length}</span></h3>
+    ${xs.length?xs.map(x=>`<div class="task" ${admin?`data-a="tplEdit" data-i="${x.i}" style="cursor:pointer"`:''}><div class="tx"><b>${esc(x.name)}</b><div class="meta">${esc([x.duration&&x.duration+' min',x.materials].filter(Boolean).join(' · ')||'Sin detalles')}</div></div>${admin?'<span class="muted">›</span>':''}</div>`).join('')
+    :'<p class="muted small" style="margin:6px 0 0">Sin actividades en esta categoría.</p>'}</div>`}).join('')
+  :`<div class="empty"><h2>Sin actividades todavía</h2><p class="muted">${admin?'Toca + para crear una, o importa una lista. También se guardan solas cuando creas una actividad nueva dentro de un evento.':'Los administradores las agregan aquí.'}</p></div>`}`;
+}
+function tplEdit(i){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const isNew=i<0;const x=isNew?{cat:'',name:'',duration:'',materials:''}:{...(o.custom||[])[i]};
+  const catOpts=[...new Set(Object.keys(CATS).concat((o.custom||[]).map(c=>c.cat)))];
+  sheet(`<div class="sh"><h2>${isNew?'Nueva actividad':'Editar actividad'}</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <label for="te-n">Nombre</label><input id="te-n" value="${esc(x.name)}" placeholder="Ej. Drama del hijo pródigo">
+  <label for="te-c">Categoría</label><input id="te-c" list="te-cl" value="${esc(x.cat)}" placeholder="Elige o escribe una nueva"><datalist id="te-cl">${catOpts.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="two"><div><label for="te-d">Duración (min)</label><input id="te-d" type="number" inputmode="numeric" min="0" value="${esc(x.duration)}"></div><div></div></div>
+  <label for="te-m">Materiales (separados por comas)</label><textarea id="te-m">${esc(x.materials)}</textarea>
+  <div class="err" id="te-err"></div>
+  <div class="acts">${isNew?'<span></span>':'<button class="ghost" data-x="del" style="color:#c2410c">Borrar</button>'}<div class="r"><button class="pri" data-x="save">Guardar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=save]').onclick=()=>{const n=$('#te-n').value.trim(),c=$('#te-c').value.trim(),d=$('#te-d').value.trim();
+    if(!n||!c){$('#te-err').textContent='Pon nombre y categoría.';return}
+    const l=[...(o.custom||[])],v={name:n,cat:c,duration:d===''?'':Number(d),materials:$('#te-m').value.trim()};
+    if(l.some((y,j)=>j!==i&&y.name.toLowerCase()===n.toLowerCase()&&y.cat.toLowerCase()===c.toLowerCase())){$('#te-err').textContent='Ya existe una actividad con ese nombre en esa categoría.';return}
+    if(isNew)l.push(v);else l[i]=v;setCustom(l);closeSheet()};
+  if(!isNew){let arm=false;$('[data-x=del]').onclick=()=>{if(!arm){arm=true;$('[data-x=del]').textContent='Toca otra vez para borrar';return}const l=[...(o.custom||[])];l.splice(i,1);setCustom(l);closeSheet()}}
+}
 function importTemplates(){
   sheet(`<div class="sh"><h2>Importar plantillas</h2><button class="ghost" data-x="close">Cerrar</button></div>
   <p class="muted small" style="margin:6px 0 0">Una actividad por línea: <b>Categoría | Nombre | minutos | materiales</b>. Los minutos y materiales son opcionales. Solo las verá esta organización.</p>
@@ -649,7 +677,7 @@ function importTemplates(){
       if(!cat||!name)return;if(out.some(c=>c.name.toLowerCase()===name.toLowerCase()&&c.cat.toLowerCase()===cat.toLowerCase()))return;
       out.push({cat,name,duration:dur&&!isNaN(+dur)?+dur:'',materials:m.join('|')});n++});
     if(!n){$('#imperr').textContent='No encontré líneas nuevas con el formato Categoría | Nombre.';return}
-    setCustom(out);closeSheet();setStatus(n+(n===1?' plantilla importada':' plantillas importadas'));openAdd()};
+    setCustom(out);closeSheet();setStatus(n+(n===1?' plantilla importada':' plantillas importadas'));if(cur)openAdd()};
 }
 function createCustom(name){
   const o={name,cat:''};
@@ -851,6 +879,9 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='orgAdmin'){orgSetAdmin(b.dataset.em,true);render()}
   else if(a==='orgUnadmin'){orgSetAdmin(b.dataset.em,false);render()}
   else if(a==='orgEditP')orgEditPerson(b.dataset.em);
+  else if(a==='tplNew')tplEdit(-1);
+  else if(a==='tplEdit')tplEdit(+b.dataset.i);
+  else if(a==='tplImp')importTemplates();
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
