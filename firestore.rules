@@ -49,11 +49,15 @@ service cloud.firestore {
         allow create, delete: if signedIn() && me() in ev().admins;
         // Admins edit everything. The person in charge edits only the
         // details of their own activity, never who is in charge or its name.
+        // The floor coordinator only ticks the needs checklist.
         allow update: if signedIn() && (
           me() in ev().admins
           || (resource.data.assignee == me()
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['materials', 'duration', 'people', 'notes']))
+                   .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready']))
+          || (ev().get('venue', {}).get('coordPiso', '') == me()
+              && request.resource.data.diff(resource.data).affectedKeys()
+                   .hasOnly(['checks', 'ready']))
         );
       }
 

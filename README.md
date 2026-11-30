@@ -1,10 +1,11 @@
 # Planificador de actividades: versión con Google
 
-Todos entran con su cuenta de Gmail. Hay tres niveles:
+Todos entran con su cuenta de Gmail y cada quien ve la vista de su rol:
 
-- **Lector:** cualquier persona que abre el enlace del evento. Ve el orden del programa, las actividades, el lugar y la bitácora, pero **ningún monto**. No edita nada y no hay que agregarlo.
-- **Encargado:** quien tiene una actividad asignada. Ve todo, incluidos los costos, y edita los detalles de sus actividades: materiales, duración, costo, personas y notas.
-- **Coordinador:** el creador del evento y quienes él marque como coordinadores. Editan todo.
+- **Coordinador** (máximo 2, incluido el creador): ve y edita todo. Empieza en el Programa.
+- **Coordinador de piso** (se elige en Lugar): empieza en Necesidades, la lista de materiales de cada actividad. Puede marcar materiales y actividades como listos.
+- **Encargado** (quien tiene una actividad asignada): empieza en "Lo mío". Edita los detalles de sus actividades y ve los costos.
+- **Lector** (cualquier otra persona con el enlace): ve el programa, el lugar y la bitácora, pero ningún monto. No edita nada.
 
 Los permisos los aplica Firebase en el servidor (`firestore.rules`), no solo la pantalla. Los costos se guardan aparte (`events/{id}/costs` y `events/{id}/private`), así que a un lector ni siquiera le llegan esos datos.
 
@@ -27,7 +28,7 @@ Los permisos los aplica Firebase en el servidor (`firestore.rules`), no solo la 
 ## Uso
 
 1. Entra con tu Gmail y crea el evento.
-2. En **Equipo**, marca a quién le das o le quitas el rol de coordinador. Los encargados se agregan solos cuando les asignas una actividad. A los lectores no hay que agregarlos.
+2. En **Equipo**, das o quitas el rol de coordinador (máximo 2). Los encargados se agregan solos cuando les asignas una actividad. El coordinador de piso se elige en **Lugar**. A los lectores no hay que agregarlos.
 3. Copia el enlace del evento y mándalo por WhatsApp. Quien entre sin estar en el equipo lo ve como lector. Sus actividades aparecen en verde con la etiqueta "Tú", y el filtro "Lo mío" muestra solo esas.
 4. Al asignar el encargado de una actividad, puedes elegir a alguien del equipo o agregar un correo nuevo ahí mismo.
 5. Si eliges a alguien como coordinador general, queda como coordinador y puede editar todo.
