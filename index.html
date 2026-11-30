@@ -107,6 +107,17 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .chk.done span{text-decoration:line-through;color:var(--soft)}
 .readyb{min-height:34px;font-size:13px;padding:0 10px;border-radius:99px}
 .readyb[aria-pressed=true]{background:var(--minec);border-color:var(--minec);color:#fff}
+.task{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px dashed var(--line)}
+.task input{width:22px;height:22px;accent-color:var(--minec);flex:none;margin:2px 0 0}
+.task .tx{flex:1;cursor:pointer}.task .tx b{font-weight:700;display:block}.task.done .tx b{text-decoration:line-through;color:var(--soft)}
+.late{color:#c2410c;font-weight:800}
+.addrow{display:flex;gap:8px;margin-top:10px}.addrow button{flex:none}
+.meet{display:grid;grid-template-columns:52px minmax(0,1fr);gap:12px;padding:10px 0;border-top:1px dashed var(--line);cursor:pointer}
+.meet .cal{padding:6px 0}.meet .cal b{font-size:20px}
+.btn svg{width:18px;height:18px;margin-right:6px;flex:none}
+.meet .cal{align-self:start}
+.mbtns{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.mbtns .btn{min-height:38px;font-size:13.5px;padding:0 12px}
+details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
 .prog{height:8px;background:var(--line);border-radius:9px;overflow:hidden;margin:6px 0 4px}.prog i{display:block;height:100%;background:var(--minec)}
 /* home */
 .evlist{display:grid;gap:10px;margin-top:8px}
@@ -211,6 +222,8 @@ me:'<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 
 needs:'<rect x="4" y="3.5" width="16" height="17" rx="3"/><path d="M8.5 9.5l2 2 4-4M8.5 16h7"/>',
 place:'<path d="M12 21s-6.5-6-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 15 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>',
 team:'<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.4-3.2 3-5 6-5s5.6 1.8 6 5"/><path d="M16 5a3 3 0 0 1 0 6M18 14.6c1.8.6 2.8 2.2 3 4.9"/>',
+tasks:'<path d="M9 6h11M9 12h11M9 18h11"/><path d="M3.5 6l1.3 1.3L7 5M3.5 12l1.3 1.3L7 11"/><circle cx="5" cy="18" r="1.4"/>',
+cal:'<rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
 log:'<path d="M6 3.5h10.5a2.5 2.5 0 0 1 2.5 2.5v14.5H8a3 3 0 0 1-3-3V4.5a1 1 0 0 1 1-1z"/><path d="M5 17.5a3 3 0 0 1 3-3h11M9 8h6"/>',
 grip:'<circle cx="9" cy="6" r="1.5"/><circle cx="15" cy="6" r="1.5"/><circle cx="9" cy="12" r="1.5"/><circle cx="15" cy="12" r="1.5"/><circle cx="9" cy="18" r="1.5"/><circle cx="15" cy="18" r="1.5"/>'};
 const ic=(n,fill)=>`<svg viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}" stroke="${fill?'none':'currentColor'}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[n]}</svg>`;
@@ -218,6 +231,7 @@ const ic=(n,fill)=>`<svg viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
 const setP=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{a=a[k]=a[k]||{}});a[ks.at(-1)]=v};
 
+let tasks={},meetings={},unsubTasks=null,unsubMeet=null;
 let orgs={},orgsLoaded=false,curOrg=null,orgTab='events',unsubOrgs=null;
 let user=null,myEmail='',events={},items={},catalog={custom:[]},cur=null,tab=null,sortable=null,pendingRender=false,delArm=false,loaded=false,menuOpen=false;
 let unsubEvents=null,unsubItems=null,unsubCat=null,unsubCosts=null,unsubFin=null,unsubCur=null,itemsFor=null,moneyFor=null,costs={},finance={},curEv=null,curLoaded=false,status='';
@@ -262,10 +276,10 @@ function roleOf(e,em){if((e.admins||[]).includes(em))return'admin';if(e.venue?.c
 const ROLE={admin:'Coordinador',piso:'Coord. de piso',sound:'Sonido',enc:'Encargado',team:'Sin actividad'};
 function myRole(e){if(isAdmin(e))return'admin';if(isPiso(e))return'piso';if(isReader(e))return'reader';return'enc'}
 function tabsFor(e){const r=myRole(e);
-  if(r==='admin')return[['schedule','Programa','list'],['needs','Necesidades','needs'],['venue','Lugar','place'],['team','Equipo','team'],['log','Bitácora','log']];
-  if(r==='piso')return[['needs','Necesidades','needs'],['schedule','Programa','list'],['venue','Lugar','place'],['team','Equipo','team'],['log','Bitácora','log']];
-  if(r==='enc')return[['mine','Lo mío','me'],['schedule','Programa','list'],['venue','Lugar','place'],['log','Bitácora','log']];
-  return[['schedule','Programa','list'],['venue','Lugar','place'],['log','Bitácora','log']]}
+  if(r==='admin')return[['schedule','Programa','list'],['tasks','Tareas','tasks'],['needs','Necesidades','needs'],['details','Detalles','place'],['log','Bitácora','log']];
+  if(r==='piso')return[['needs','Necesidades','needs'],['schedule','Programa','list'],['tasks','Tareas','tasks'],['details','Detalles','place'],['log','Bitácora','log']];
+  if(r==='enc')return[['mine','Lo mío','me'],['schedule','Programa','list'],['tasks','Tareas','tasks'],['details','Detalles','place'],['log','Bitácora','log']];
+  return[['schedule','Programa','list'],['details','Lugar','place'],['log','Bitácora','log']]}
 function curTab(e){const t=tabsFor(e);return t.some(x=>x[0]===tab)?tab:t[0][0]}
 
 /* ---------- helpers ---------- */
@@ -358,7 +372,7 @@ function viewOrg(){
 function viewEvent(){
   const e=ev(),t=curTab(e),tabs=tabsFor(e);
   const sub=[e.date&&fmtDate(e.date,{weekday:'short',day:'numeric',month:'short'}),e.time&&hhmm(toMin(e.time)),e.place].filter(Boolean).join(' · ');
-  const body=t==='schedule'?viewSchedule(e,false):t==='mine'?viewSchedule(e,true):t==='needs'?viewNeeds(e):t==='venue'?viewVenue(e):t==='team'?viewTeam(e):viewLog(e);
+  const body=t==='schedule'?viewSchedule(e,false):t==='mine'?viewSchedule(e,true):t==='needs'?viewNeeds(e):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='tasks'?viewTasks(e):viewLog(e);
   return topBar(e.name||'Evento sin nombre',sub||'Sin fecha ni lugar',true)+`<main class="page">${body}</main>
   ${t==='schedule'&&isAdmin(e)?`<button class="pri fab" data-a="add" aria-label="Agregar actividad">+</button>`:''}
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
@@ -382,13 +396,15 @@ function viewSchedule(e,onlyMine){
   const pendN=scope.reduce((s,i)=>s+missing(i).filter(k=>admin||k!=='assignee').length,0);
   const drag=admin&&!onlyMine;
   const snd=onlyMine&&isSound(e);
-  const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span>${snd?'<span>Sonido</span>':''}</div>${snd?soundCard(e,true):''}`
+  const myT=onlyMine?Object.values(tasks).filter(t=>!t.done&&t.assignee===myEmail).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')):[];
+  const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span>${snd?'<span>Sonido</span>':''}${myT.length?`<span>${myT.length} ${myT.length===1?'pendiente':'pendientes'}</span>`:''}</div>
+    ${myT.length?`<div class="panel"><h2>Tus pendientes</h2>${myT.map(t=>taskRow(e,t)).join('')}</div>`:''}${snd?soundCard(e,true):''}`
     :`<div class="sum"><span>${e.time?esc(hhmm(toMin(e.time)))+(total?' – '+esc(hhmm(toMin(e.time)+total)):''):'Sin hora de inicio'}</span><span>${total} min</span>${reader?'':`<span>${money(cost)}</span>`}</div>`;
   return `${head}
   ${reader?'<div class="note">Estás viendo el programa como lector.</div>':''}
   ${pendN&&!reader?`<button class="pend" data-a="fillAll"><span>${pendN} ${pendN===1?'dato pendiente':'datos pendientes'}${admin&&!onlyMine?'':' en lo tuyo'}</span><b>Completar ›</b></button>`:''}
   ${!e.time&&all.length&&admin?'<div class="hint">Pon la hora de inicio en Lugar para ver los horarios.</div>':''}
-  ${snd&&!shown.length?'':shown.length?`<div class="list" id="${drag?'list':'list-ro'}">${shown.map(it=>card(e,it,drag)).join('')}</div><div class="hint">${drag?'Arrastra desde ⋮⋮ para reordenar · ':''}Toca una actividad para ver ${canEditAny(e)?'o editar':'los detalles'}</div>`
+  ${(snd||myT.length)&&!shown.length?'':shown.length?`<div class="list" id="${drag?'list':'list-ro'}">${shown.map(it=>card(e,it,drag)).join('')}</div><div class="hint">${drag?'Arrastra desde ⋮⋮ para reordenar · ':''}Toca una actividad para ver ${canEditAny(e)?'o editar':'los detalles'}</div>`
   :`<div class="empty"><h2>${onlyMine?'Nada a tu cargo todavía':admin?'Arma el programa':'Todavía no hay actividades'}</h2><p class="muted">${onlyMine?'Cuando un coordinador te asigne una actividad, aparecerá aquí.':admin?'Toca + para elegir actividades listas o crear una nueva.':'El coordinador las está preparando.'}</p>${admin&&!onlyMine?'<button class="pri" data-a="add">Agregar actividad</button>':''}</div>`}`;
 }
 function soundChips(){return `<div class="chips">${SOUND.map(c=>`<button data-a="sndChip" data-v="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`}
@@ -399,6 +415,72 @@ function soundCard(e,mine){const v=e.venue||{},ms=split(v.soundItems),ch=v.sound
     ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-snd="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Todavía no hay equipo anotado.</div>'}
     ${mine&&isSound(e)&&!isAdmin(e)?`<details style="margin-top:8px"><summary class="small" style="cursor:pointer;font-weight:700">Editar la lista</summary>${field('venue.soundItems','Equipo (separado por comas)',v.soundItems,'area',false)}${soundChips()}</details>`:''}</section>`}
 const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmail);
+
+/* ---------- tareas y reuniones ---------- */
+const TODO_TPL=['Confirmar el lugar','Confirmar sonido','Comprar materiales','Imprimir material','Ensayo general','Preparar merienda','Invitar a los niños','Hacer publicidad','Confirmar voluntarios','Preparar decoración'];
+const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
+const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
+function taskRow(e,t){const late=!t.done&&t.due&&t.due<today();
+  return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canTask(t)?'':'disabled'} aria-label="Listo">
+  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[t.assignee?esc(pname(e,t.assignee)):'Sin encargado',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
+function gcal(m,e){if(!m.date||!m.time)return'';const f=(d,mi)=>{const x=new Date(d+'T00:00');x.setMinutes(mi);const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`};
+  const st=toMin(m.time),q=new URLSearchParams({action:'TEMPLATE',text:m.title||'Reunión',dates:f(m.date,st)+'/'+f(m.date,st+(Number(m.duration)||60)),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone,
+    details:[e.name&&'Evento: '+e.name,m.notes].filter(Boolean).join('\n\n'),location:m.place||''});
+  if((m.attendees||[]).length)q.set('add',m.attendees.join(','));return 'https://calendar.google.com/calendar/render?'+q}
+function meetText(m,e){return `${m.title||'Reunión'} (${e.name})\n${m.date?dShort(m.date):'Fecha por definir'}${m.time?' · '+hhmm(toMin(m.time)):''}${m.place?'\n'+m.place:''}`}
+function meetCard(e,m){const g=gcal(m,e);
+  return `<div class="meet" data-a="editMeet" data-id="${esc(m.id)}"><div class="cal">${m.date?`<b>${new Date(m.date+'T12:00').getDate()}</b><span>${esc(fmtDate(m.date,{month:'short'}))}</span>`:'<b>?</b><span>fecha</span>'}</div>
+  <div><h3>${esc(m.title||'Reunión')}</h3><div class="meta" style="white-space:normal">${esc([m.date&&fmtDate(m.date,{weekday:'long'}),m.time&&hhmm(toMin(m.time)),m.place].filter(Boolean).join(' · ')||'Falta fecha y hora')}</div>
+  ${(m.attendees||[]).length?`<div class="meta" style="white-space:normal">Con ${esc(m.attendees.map(x=>pname(e,x)).join(', '))}</div>`:''}
+  <div class="mbtns">${g?`<a class="btn" href="${esc(g)}" target="_blank" rel="noopener">${ic('cal')} Google Calendar</a>`:''}<a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(meetText(m,e))}" target="_blank" rel="noopener">WhatsApp</a></div></div></div>`}
+function viewTasks(e){
+  const admin=isAdmin(e),all=Object.values(tasks);
+  const open=all.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.created||0)-(b.created||0));
+  const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const ms=Object.values(meetings).sort((a,b)=>((a.date||'9999')+(a.time||'')).localeCompare((b.date||'9999')+(b.time||'')));
+  const upM=ms.filter(m=>!m.date||m.date>=today()),pastM=ms.filter(m=>m.date&&m.date<today()).reverse();
+  const have=new Set(all.map(t=>t.text.toLowerCase()));
+  return `<div class="panel"><div class="sh"><h2>Reuniones</h2>${admin?'<button data-a="newMeet">+ Reunión</button>':''}</div>
+    ${upM.map(m=>meetCard(e,m)).join('')||`<p class="muted small" style="margin:6px 0 0">${admin?'Agenda una reunión de planificación con tu equipo.':'No hay reuniones agendadas.'}</p>`}
+    ${pastM.length?`<details><summary>Reuniones pasadas (${pastM.length})</summary>${pastM.map(m=>meetCard(e,m)).join('')}</details>`:''}</div>
+  <div class="panel"><h2>Pendientes</h2>
+    ${all.length?`<div class="muted small">${done.length} de ${all.length} listos</div><div class="prog"><i style="width:${Math.round(done.length/all.length*100)}%"></i></div>`:''}
+    ${admin?`<div class="addrow"><input id="newTask" placeholder="Ej. Comprar bocinas" enterkeyhint="done"><button class="pri" data-a="addTask">Agregar</button></div>
+    <div class="chips">${TODO_TPL.filter(x=>!have.has(x.toLowerCase())).slice(0,6).map(x=>`<button data-a="tplTask" data-v="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>`:''}
+    ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${admin?'Anota lo que hay que hacer antes del evento y ve marcándolo.':'No hay pendientes todavía.'}</p>`)}
+    ${done.length?`<details><summary>Completados (${done.length})</summary>${done.map(t=>taskRow(e,t)).join('')}</details>`:''}</div>`;
+}
+const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
+async function addTask(text){text=text.trim();if(!text)return;const id=newId('events/'+cur+'/tasks');const t={text,done:false,assignee:'',due:'',notes:'',created:Date.now()};tasks[id]={id,...t};render();
+  try{await setDoc(doc(db,tkPath(id)),t)}catch(e){console.error(e);delete tasks[id];setStatus('No se pudo agregar');render()}}
+function setTask(t,k,v){t[k]=v;queue(tkPath(t.id),{[k]:v})}
+function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(e),can=canTask(t);
+  sheet(`<div class="sh"><span class="muted small">Pendiente</span><button class="pri" data-x="close">Listo</button></div>
+  ${field('t.text','Qué hay que hacer',t.text,'text',!admin)}
+  <label for="f-t.assignee">Encargado</label>${personSelect(e,'t.assignee',t.assignee,!admin)}
+  ${field('t.due','Fecha límite',t.due,'date',!admin)}${field('t.notes','Notas',t.notes,'area',!can)}
+  ${admin?'<div class="acts"><button class="ghost" data-x="del">Borrar pendiente</button></div>':''}`);
+  const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('t.'))return;const k=f.slice(2);if(k!=='notes'&&!admin)return;setTask(t,k,ev2.target.value);if(k==='assignee'&&ev2.target.value)addPerson(ev2.target.value,pname(e,ev2.target.value))};
+  $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+  $('[data-x=close]').onclick=closeSheet;
+  if(admin)$('[data-x=del]').onclick=async()=>{delete tasks[id];closeSheet();await deleteDoc(doc(db,tkPath(id))).catch(console.error)};
+}
+async function newMeet(){const id=newId('events/'+cur+'/meetings');const m={title:'Reunión de planificación',date:'',time:'',duration:60,place:'',attendees:[],notes:'',created:Date.now()};meetings[id]={id,...m};
+  editMeet(id);try{await setDoc(doc(db,mtPath(id)),m)}catch(e){console.error(e);setStatus('No se pudo crear la reunión')}}
+function editMeet(id){const e=ev(),m=meetings[id];if(!m)return;const admin=isAdmin(e),ro=!admin,g=gcal(m,e);
+  const draw=()=>{sheet(`<div class="sh"><span class="muted small">Reunión</span><button class="pri" data-x="close">${admin?'Listo':'Cerrar'}</button></div>
+  ${field('m.title','Título',m.title,'text',ro)}<div class="two"><div>${field('m.date','Fecha',m.date,'date',ro)}</div><div>${field('m.time','Hora',m.time,'time',ro)}</div></div>
+  <div class="two"><div>${field('m.duration','Duración (min)',m.duration,'number',ro,'inputmode="numeric" min="0"')}</div><div>${field('m.place','Lugar o enlace',m.place,'text',ro)}</div></div>
+  <label>Invitados</label>${assignable(e).map(p=>`<label class="chk${(m.attendees||[]).includes(p.email)?' done':''}" style="text-decoration:none"><input type="checkbox" data-att="${esc(p.email)}" ${(m.attendees||[]).includes(p.email)?'checked':''} ${ro?'disabled':''}><span style="text-decoration:none;color:inherit">${esc(p.name||p.email)}</span></label>`).join('')||'<p class="muted small">Agrega personas en Detalles.</p>'}
+  ${field('m.notes','Notas y acuerdos',m.notes,'area',ro)}
+  <div class="mbtns" id="mgc" style="margin-top:12px">${gcal(m,e)?`<a class="btn" href="${esc(gcal(m,e))}" target="_blank" rel="noopener">${ic('cal')} Agregar a Google Calendar</a>`:'<span class="muted small">Pon fecha y hora para agregarla a Google Calendar.</span>'}</div>
+  ${admin?'<div class="acts"><button class="ghost" data-x="del">Borrar reunión</button></div>':''}`);
+  $('#layer').oninput=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('m.')||ro)return;let v=ev2.target.value;if(ev2.target.type==='number'&&v!=='')v=Number(v);m[f.slice(2)]=v;queue(mtPath(id),{[f.slice(2)]:v});const g=gcal(m,e),box=$('#mgc');if(box)box.innerHTML=g?`<a class="btn" href="${esc(g)}" target="_blank" rel="noopener">${ic('cal')} Agregar a Google Calendar</a>`:'<span class="muted small">Pon fecha y hora para agregarla a Google Calendar.</span>'};
+  $('#layer').onchange=ev2=>{const a=ev2.target.dataset.att;if(a===undefined||ro)return;const s=new Set(m.attendees||[]);ev2.target.checked?s.add(a):s.delete(a);m.attendees=[...s];queue(mtPath(id),{attendees:m.attendees})};
+  $('[data-x=close]').onclick=closeSheet;
+  if(admin)$('[data-x=del]').onclick=async()=>{delete meetings[id];closeSheet();await deleteDoc(doc(db,mtPath(id))).catch(console.error)};};
+  draw();
+}
 
 function viewNeeds(e){
   const all=ordered(),v=e.venue||{};
@@ -520,7 +602,7 @@ function removePerson(email){const e=ev();if(email===e.ownerEmail)return;
   const upd={team:e.team,members:e.members,admins:e.admins};if(e.venue?.coordPiso===email){e.venue.coordPiso='';upd['venue.coordPiso']=''}
   queue(evPath(e.id),upd);
   Object.values(items).filter(i=>i.assignee===email).forEach(i=>{i.assignee='';queue(itPath(e.id,i.id),{assignee:''})});}
-function stopEvent(){[unsubItems,unsubCosts,unsubFin,unsubCur].forEach(f=>f&&f());unsubItems=unsubCosts=unsubFin=unsubCur=null;itemsFor=moneyFor=null;items={};costs={};finance={};curEv=null;curLoaded=false}
+function stopEvent(){[unsubItems,unsubCosts,unsubFin,unsubCur,unsubTasks,unsubMeet].forEach(f=>f&&f());unsubItems=unsubCosts=unsubFin=unsubCur=unsubTasks=unsubMeet=null;itemsFor=moneyFor=null;items={};costs={};finance={};tasks={};meetings={};curEv=null;curLoaded=false}
 
 /* ---------- events & items ---------- */
 async function newEvent(orgId){
@@ -537,7 +619,7 @@ async function newEvent(orgId){
     $('[data-x=no]').onclick=closeSheet;$('[data-x=yes]').onclick=()=>venueWizard(VENQ);}});
 }
 function venueWizard(steps){const e=ev();
-  wizard({title:'Lugar',steps,get:k=>getP(e,k),team:()=>assignable(ev()),set:(k,v)=>setEv(k,v),done:()=>{tab='venue';render()}});}
+  wizard({title:'Lugar',steps,get:k=>getP(e,k),team:()=>assignable(ev()),set:(k,v)=>setEv(k,v),done:()=>{tab='details';render()}});}
 
 function allTemplates(){return BASE.concat(myCustom().map(c=>({...c,custom:1})))}
 function openAdd(){
@@ -688,7 +770,7 @@ async function deleteAccount(mine,myOrgs=[]){
   try{await reauthenticateWithPopup(u,new GoogleAuthProvider())}catch(err){if(err.code!=='auth/popup-blocked'&&err.code!=='auth/operation-not-supported-in-this-environment')throw err}
   [unsubEvents,unsubCat].forEach(f=>f&&f());stopEvent();
   for(const e of mine){const bt=writeBatch(db);
-    for(const sub of ['items','costs']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
+    for(const sub of ['items','costs','tasks','meetings']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
     bt.delete(doc(db,'events',e.id,'private','finance'));bt.delete(doc(db,'events',e.id));await bt.commit()}
   for(const o of myOrgs){if(o.code)await deleteDoc(doc(db,'codes',o.code)).catch(()=>{});await deleteDoc(doc(db,'orgs',o.id))}
   [unsubOrgs].forEach(f=>f&&f());
@@ -724,6 +806,11 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='add')openAdd();
   else if(a==='edit'){if(!e.target.closest('.grip'))editItem(b.dataset.id)}
   else if(a==='fillAll')fillAll();
+  else if(a==='addTask'){const i=$('#newTask');addTask(i.value);i.value=''}
+  else if(a==='tplTask')addTask(b.dataset.v);
+  else if(a==='editTask')editTask(b.dataset.id);
+  else if(a==='newMeet')newMeet();
+  else if(a==='editMeet'){if(!e.target.closest('a'))editMeet(b.dataset.id)}
   else if(a==='ready'){const it=items[b.dataset.id];if(it&&canCheck(it)){setIt(it,'ready',!it.ready);render()}}
   else if(a==='sndReady'){const E=ev();if(canCheckSound(E)){setEv('venue.soundReady',!E.venue?.soundReady);render()}}
   else if(a==='sndChip'){const E=ev();if(isAdmin(E)||isSound(E)){setEv('venue.soundItems',addTo(E.venue?.soundItems,b.dataset.v));render()}}
@@ -737,11 +824,12 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='rmP'){removePerson(b.dataset.em);render()}
   else if(a==='copy'){try{await navigator.clipboard.writeText($('#lnk').value);b.textContent='Copiado'}catch(_){$('#lnk').select()}}
   else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
-    try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));const cs=await getDocs(collection(db,'events',id,'costs'));cs.forEach(d=>bt.delete(d.ref));bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
+    try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
-$('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id)});
+$('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.id==='newTask'){e.preventDefault();addTask(e.target.value);e.target.value=''}});
 $('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){const o=orgs[curOrg];o.name=e.target.value;queue('orgs/'+curOrg,{name:o.name});if(o.code)queue('codes/'+o.code,{name:o.name});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
+  if(s.dataset.task){const t=tasks[s.dataset.task];if(!t||!canTask(t))return;t.done=s.checked;queue(tkPath(t.id),{done:t.done,doneBy:t.done?myEmail:'',doneAt:t.done?Date.now():0});render();return}
   if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
   if(!ev()||!isAdmin(ev()))return;
@@ -762,7 +850,9 @@ function subItems(id,force){
 // Money is only subscribed for team members; readers never download it.
 function checkMoney(){
   const e=ev(),id=itemsFor,want=e&&!isReader(e)?id:null;if(want===moneyFor)return;
-  if(unsubCosts)unsubCosts();if(unsubFin)unsubFin();unsubCosts=unsubFin=null;costs={};finance={};moneyFor=want;if(!want)return;
+  [unsubCosts,unsubFin,unsubTasks,unsubMeet].forEach(f=>f&&f());unsubCosts=unsubFin=unsubTasks=unsubMeet=null;costs={};finance={};tasks={};meetings={};moneyFor=want;if(!want)return;
+  const live=(sub,set)=>onSnapshot(collection(db,'events',id,sub),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/'+sub+'/'+d.id,{id:d.id,...d.data()})});set(n);if(!$('#layer').innerHTML)render()},()=>set({}));
+  unsubTasks=live('tasks',n=>tasks=n);unsubMeet=live('meetings',n=>meetings=n);
   unsubCosts=onSnapshot(collection(db,'events',id,'costs'),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/costs/'+d.id,{...d.data()})});costs=n;if(!$('#layer').innerHTML)render()},()=>{costs={}});
   unsubFin=onSnapshot(doc(db,'events',id,'private','finance'),d=>{finance=overlay('events/'+id+'/private/finance',{...(d.data()||{})});if(!$('#layer').innerHTML)render()},()=>{finance={}});
 }

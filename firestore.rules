@@ -121,6 +121,18 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/events/$(eventId)/items/$(itemId)).data.assignee == me())
         );
       }
+      // To-dos and meetings: only the team sees them.
+      match /tasks/{taskId} {
+        allow read: if signedIn() && seesMoney();
+        allow create, delete: if signedIn() && evAdmin();
+        allow update: if signedIn() && (evAdmin()
+          || (resource.data.assignee == me()
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'notes'])));
+      }
+      match /meetings/{meetingId} {
+        allow read: if signedIn() && seesMoney();
+        allow write: if signedIn() && evAdmin();
+      }
       match /private/{docId} {
         allow read: if signedIn() && seesMoney();
         allow write: if signedIn() && evAdmin();
