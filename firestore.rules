@@ -8,35 +8,62 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
     function me() { return request.auth.token.email.lower(); }
+    function org(id) { return get(/databases/$(database)/documents/orgs/$(id)).data; }
+    // Org admins manage every event of their organization.
+    function orgAdminOf(d) { return d.get('orgId', '') != '' && me() in org(d.orgId).admins; }
 
-    // Personal activity catalog: only its owner can read or write it.
     match /users/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }
 
-    match /events/{eventId} {
-      function ev() { return get(/databases/$(database)/documents/events/$(eventId)).data; }
-
-      // Anyone signed in with the event link can open it (reader).
-      // Listing is limited to events where you are on the team.
-      allow get: if signedIn();
-      allow list: if signedIn() && me() in resource.data.members;
-
-      // Whoever creates it is its owner and an admin.
+    // Organizations: only their members see them.
+    match /orgs/{orgId} {
+      allow get, list: if signedIn() && me() in resource.data.members;
       allow create: if signedIn()
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.ownerEmail == me()
         && me() in request.resource.data.admins
         && me() in request.resource.data.members;
-
-      // Only admins (owner and general coordinators) change the event:
-      // venue, team, order, bitácora. The owner can never be removed.
       allow update: if signedIn() && (
+        // Admins manage everything; the owner can never be removed.
         (me() in resource.data.admins
           && request.resource.data.owner == resource.data.owner
           && request.resource.data.ownerEmail == resource.data.ownerEmail
           && resource.data.ownerEmail in request.resource.data.admins
           && resource.data.ownerEmail in request.resource.data.members)
+        // Members can add people, templates and keep the event list in sync, never remove people.
+        || (me() in resource.data.members
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['custom', 'events', 'team', 'members'])
+          && request.resource.data.members.hasAll(resource.data.members))
+      );
+      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
+    }
+
+    match /events/{eventId} {
+      function ev() { return get(/databases/$(database)/documents/events/$(eventId)).data; }
+      function evAdmin() { let e = ev(); return me() in e.admins || orgAdminOf(e); }
+      function seesMoney() { let e = ev(); return me() in e.members || orgAdminOf(e); }
+
+      // Anyone signed in with the event link can open it (reader).
+      allow get: if signedIn();
+      allow list: if signedIn() && me() in resource.data.members;
+
+      // New events go inside an organization where you are admin.
+      allow create: if signedIn()
+        && request.resource.data.owner == request.auth.uid
+        && request.resource.data.ownerEmail == me()
+        && me() in request.resource.data.admins
+        && me() in request.resource.data.members
+        && (request.resource.data.get('orgId', '') == '' || me() in org(request.resource.data.orgId).admins);
+
+      allow update: if signedIn() && (
+        ((me() in resource.data.admins || orgAdminOf(resource.data))
+          && request.resource.data.owner == resource.data.owner
+          && request.resource.data.ownerEmail == resource.data.ownerEmail
+          && resource.data.ownerEmail in request.resource.data.admins
+          && resource.data.ownerEmail in request.resource.data.members
+          && (request.resource.data.get('orgId', '') == resource.data.get('orgId', '')
+              || me() in org(request.resource.data.orgId).admins))
         || soundEdit()
       );
 
@@ -50,20 +77,13 @@ service cloud.firestore {
               || (v.get('coordPiso', '') == me() && keys.hasOnly(['soundChecks', 'soundReady'])));
       }
 
-      allow delete: if signedIn() && resource.data.owner == request.auth.uid;
-
-      // Everyone who is not on the team is a reader: sees the program,
-      // never money. Money lives in separate documents.
-      function seesMoney() { return me() in ev().members; }
+      allow delete: if signedIn() && (resource.data.owner == request.auth.uid || orgAdminOf(resource.data));
 
       match /items/{itemId} {
         allow read: if signedIn();
-        allow create, delete: if signedIn() && me() in ev().admins;
-        // Admins edit everything. The person in charge edits only the
-        // details of their own activity, never who is in charge or its name.
-        // The floor coordinator only ticks the needs checklist.
+        allow create, delete: if signedIn() && evAdmin();
         allow update: if signedIn() && (
-          me() in ev().admins
+          evAdmin()
           || (resource.data.assignee == me()
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready']))
@@ -73,20 +93,18 @@ service cloud.firestore {
         );
       }
 
-      // Cost of each activity, one document per activity (same id).
+      // Money lives apart so readers never receive it.
       match /costs/{itemId} {
         allow read: if signedIn() && seesMoney();
         allow write: if signedIn() && (
-          me() in ev().admins
+          evAdmin()
           || (seesMoney()
               && get(/databases/$(database)/documents/events/$(eventId)/items/$(itemId)).data.assignee == me())
         );
       }
-
-      // Event-level money (real cost in the bitácora).
       match /private/{docId} {
         allow read: if signedIn() && seesMoney();
-        allow write: if signedIn() && me() in ev().admins;
+        allow write: if signedIn() && evAdmin();
       }
     }
   }

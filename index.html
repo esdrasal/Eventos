@@ -109,7 +109,7 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .evlist{display:grid;gap:10px;margin-top:8px}
 .ev{display:grid;grid-template-columns:58px minmax(0,1fr);gap:12px;align-items:center;text-align:left;padding:10px;min-height:76px;border-radius:16px;border-width:1.5px}
 .cal{background:var(--acc);color:#fff;border-radius:12px;text-align:center;padding:7px 0;font-family:var(--disp);line-height:1}
-.cal b{display:block;font-size:24px}.cal span{font-size:12px;text-transform:capitalize}
+.cal b{display:block;font-size:24px}.cal.org{font-size:28px;font-weight:800;display:grid;place-items:center;min-height:52px;background:var(--ink);color:var(--bg)}.cal span{font-size:12px;text-transform:capitalize}
 .ev .meta{white-space:normal}
 .hero{min-height:80vh;display:grid;place-items:center;text-align:center;padding:20px}
 .hero p{max-width:420px;margin:12px auto 22px}
@@ -215,6 +215,7 @@ const ic=(n,fill)=>`<svg viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
 const setP=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{a=a[k]=a[k]||{}});a[ks.at(-1)]=v};
 
+let orgs={},orgsLoaded=false,curOrg=null,orgTab='events',unsubOrgs=null;
 let user=null,myEmail='',events={},items={},catalog={custom:[]},cur=null,tab=null,sortable=null,pendingRender=false,delArm=false,loaded=false,menuOpen=false;
 let unsubEvents=null,unsubItems=null,unsubCat=null,unsubCosts=null,unsubFin=null,unsubCur=null,itemsFor=null,moneyFor=null,costs={},finance={},curEv=null,curLoaded=false,status='';
 
@@ -229,7 +230,11 @@ async function flush(path){
   busy[path]=0;if(pend[path])flush(path);
 }
 const evPath=id=>'events/'+id, itPath=(e,i)=>'events/'+e+'/items/'+i;
-function setEv(k,v){const e=ev();setP(e,k,v);queue(evPath(e.id),{[k]:v})}
+function setEv(k,v){const e=ev();setP(e,k,v);queue(evPath(e.id),{[k]:v});if(['name','date','time','place'].includes(k))syncIndex(e)}
+function syncIndex(e,removed){const o=orgOfEv(e);if(!o)return;const arr=(o.events||[]).filter(x=>x.id!==e.id);
+  if(!removed)arr.push({id:e.id,name:e.name||'',date:e.date||'',time:e.time||'',place:e.place||''});o.events=arr;queue('orgs/'+o.id,{events:arr})}
+const myCustom=()=>{const o=cur?orgOfEv(ev()):orgs[curOrg];return o?(o.custom||(o.custom=[])):(catalog.custom||(catalog.custom=[]))};
+function setCustom(arr){const o=cur?orgOfEv(ev()):orgs[curOrg];if(o){o.custom=arr;queue('orgs/'+o.id,{custom:arr})}else{catalog.custom=arr;setDoc(doc(db,'users',user.uid),{custom:arr},{merge:true}).catch(console.error)}}
 function setIt(it,k,v){it[k]=v;if(items[it.id]&&items[it.id]!==it&&k!=='cost')items[it.id][k]=v;
   if(k==='cost'){costs[it.id]={cost:v};const p='events/'+cur+'/costs/'+it.id;asSet[p]=1;queue(p,{cost:v});return}queue(itPath(cur,it.id),{[k]:v})}
 function setFin(k,v){finance[k]=v;const p='events/'+cur+'/private/finance';asSet[p]=1;queue(p,{[k]:v})}
@@ -237,17 +242,19 @@ function overlay(path,data){const p=pend[path];if(p)for(const k in p)setP(data,k
 
 /* ---------- roles ---------- */
 const ev=()=>events[cur]||curEv;
-const isAdmin=e=>!!e&&(e.admins||[]).includes(myEmail);
-const isReader=e=>!!e&&!(e.members||[]).includes(myEmail);
+const orgOfEv=e=>e&&e.orgId?orgs[e.orgId]||null:null;
+const isOrgAdmin=o=>!!o&&(o.admins||[]).includes(myEmail);
+const isAdmin=e=>!!e&&((e.admins||[]).includes(myEmail)||isOrgAdmin(orgOfEv(e)));
+const isReader=e=>!!e&&!(e.members||[]).includes(myEmail)&&!isOrgAdmin(orgOfEv(e));
 const isPiso=e=>!!e&&!!myEmail&&e.venue?.coordPiso===myEmail;
 const isSound=e=>!!e&&!!myEmail&&e.venue?.sound==='Sí'&&e.venue?.soundOwner===myEmail;
 const canCheckSound=e=>isAdmin(e)||isPiso(e)||isSound(e);
 const isOwner=e=>!!e&&e.owner===user?.uid;
 const canEditItem=it=>isAdmin(ev())||it.assignee===myEmail;
 const canCheck=it=>isAdmin(ev())||isPiso(ev())||it.assignee===myEmail;
-const person=(e,em)=>(e.team||[]).find(p=>p.email===em);
+const person=(e,em)=>assignable(e).find(p=>p.email===em);
 const pname=(e,em)=>em?(person(e,em)?.name||em.split('@')[0]):'';
-const assignable=e=>e.team||[];
+const assignable=e=>{const m=new Map();[...(orgOfEv(e)?.team||[]),...(e.team||[])].forEach(p=>{if(!m.has(p.email))m.set(p.email,p)});return [...m.values()]};
 function roleOf(e,em){if((e.admins||[]).includes(em))return'admin';if(e.venue?.coordPiso===em)return'piso';if(e.venue?.sound==='Sí'&&e.venue?.soundOwner===em)return'sound';return Object.values(items).some(i=>i.assignee===em)?'enc':'team'}
 const ROLE={admin:'Coordinador',piso:'Coord. de piso',sound:'Sonido',enc:'Encargado',team:'Sin actividad'};
 function myRole(e){if(isAdmin(e))return'admin';if(isPiso(e))return'piso';if(isReader(e))return'reader';return'enc'}
@@ -280,13 +287,13 @@ function render(){
   if(sortable){sortable.destroy();sortable=null}
   if(!user){$('#app').innerHTML=viewLogin();return}
   if(cur&&!ev()){$('#app').innerHTML=topBar('Evento','',true)+`<div class="page">${curLoaded?viewNoAccess():'<p class="muted">Cargando…</p>'}</div>`;return}
-  $('#app').innerHTML=cur?viewEvent():viewHome();
+  $('#app').innerHTML=cur?viewEvent():curOrg?viewOrg():viewHome();
   const list=$('#list');
   if(list&&window.Sortable)sortable=Sortable.create(list,{handle:'.grip',animation:160,onEnd:e=>{if(e.oldIndex===e.newIndex)return;const a=ordered().map(i=>i.id);a.splice(e.newIndex,0,a.splice(e.oldIndex,1)[0]);setEv('order',a);render()}});
 }
 const initial=()=>(user?.displayName||myEmail||'?').trim()[0].toUpperCase();
 function topBar(title,sub,back){
-  return `<header class="bar-top"><div class="in">${back?`<button class="ib" data-a="home" aria-label="Volver a mis eventos">${ic('back')}</button>`:'<span style="width:6px"></span>'}
+  return `<header class="bar-top"><div class="in">${back?`<button class="ib" data-a="back" aria-label="Volver">${ic('back')}</button>`:'<span style="width:6px"></span>'}
   <div class="t"><b>${esc(title)}</b><span id="status">${esc(status||sub)}</span></div>
   <button class="ib" data-a="menu" aria-label="Cuenta" aria-expanded="${menuOpen}"><span class="av">${esc(initial())}</span></button>
   ${menuOpen?`<div class="menu"><div class="em">${esc(myEmail)}</div><button class="ghost" data-a="logout">Cerrar sesión</button><a class="mlink" href="privacidad.html">Política de privacidad</a><button class="ghost" data-a="delAcct" style="color:var(--warn)">Eliminar mi cuenta</button></div>`:''}</div></header>`;
@@ -295,16 +302,46 @@ const G='<svg width="20" height="20" viewBox="0 0 48 48"><path fill="#FFC107" d=
 function viewLogin(){return `<div class="hero"><div><h1>Planificador de actividades</h1><p class="muted">Entra con tu cuenta de Google para ver el programa de tus eventos y lo que tienes a cargo.</p><button class="gbtn" data-a="login">${G} Entrar con Google</button><div class="err" id="loginErr"></div></div></div>`}
 function viewNoAccess(){return `<div class="empty"><h2>No encontramos este evento</h2><p class="muted">Puede que el enlace esté incompleto o que el evento se haya borrado.</p><button data-a="home">Ver mis eventos</button></div>`}
 
-function viewHome(){
-  const seen=(catalog.visited||[]).filter(v=>!events[v.id]).map(v=>({...v,members:[]}));
-  const list=Object.values(events).concat(seen).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
-  const lbl=e=>({admin:'Coordinas',piso:'Coordinas piso',enc:'Encargado',reader:'Lector'})[myRole(e)];
-  return topBar('Mis eventos','',false)+`<div class="page">
-  ${!loaded?'<p class="muted">Cargando tus eventos…</p>':list.length?`<div class="evlist">${list.map(e=>`<button class="ev" data-a="open" data-id="${esc(e.id)}">
+function evRow(e,lbl){return `<button class="ev" data-a="open" data-id="${esc(e.id)}">
     <div class="cal">${e.date?`<b>${new Date(e.date+'T12:00').getDate()}</b><span>${esc(fmtDate(e.date,{month:'short'}))}</span>`:'<b>?</b><span>fecha</span>'}</div>
-    <div><h3>${esc(e.name||'Evento sin nombre')}</h3><div class="meta">${esc([e.place,e.time&&hhmm(toMin(e.time)),lbl(e)].filter(Boolean).join(' · '))}</div></div></button>`).join('')}</div>`
-  :`<div class="empty"><h2>Tu primer evento</h2><p class="muted">Crea uno, o abre el enlace que te compartió un coordinador.</p><button class="pri" data-a="newEv">Crear evento</button></div>`}</div>
-  ${loaded?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}`;
+    <div><h3>${esc(e.name||'Evento sin nombre')}</h3><div class="meta">${esc([e.place,e.time&&hhmm(toMin(e.time)),lbl].filter(Boolean).join(' · '))}</div></div></button>`}
+function viewHome(){
+  const ol=Object.values(orgs).sort((a,b)=>(a.name||'').localeCompare(b.name||''));
+  const shared=Object.values(events).filter(e=>!e.orgId||!orgs[e.orgId]);
+  const seen=(catalog.visited||[]).filter(v=>!events[v.id]&&!ol.some(o=>(o.events||[]).some(x=>x.id===v.id))).map(v=>({...v,members:[]}));
+  const others=shared.concat(seen).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+  const lbl=e=>({admin:'Coordinas',piso:'Coordinas piso',enc:'Encargado',reader:'Lector'})[myRole(e)];
+  return topBar('Mis organizaciones','',false)+`<div class="page">
+  ${!(loaded&&orgsLoaded)?'<p class="muted">Cargando…</p>':`${ol.length?`<div class="evlist">${ol.map(o=>{const up=(o.events||[]).filter(x=>!x.date||x.date>=today()).length;
+    return `<button class="ev" data-a="openOrg" data-id="${esc(o.id)}"><div class="cal org">${esc((o.name||'?').trim()[0].toUpperCase())}</div>
+    <div><h3>${esc(o.name)}</h3><div class="meta">${esc([(o.events||[]).length+((o.events||[]).length===1?' evento':' eventos'),up&&up+' por venir',isOrgAdmin(o)?'Administras':'Miembro'].filter(Boolean).join(' · '))}</div></div></button>`}).join('')}</div>`
+  :`<div class="empty"><h2>Crea tu organización</h2><p class="muted">Tu iglesia o ministerio. Dentro organizas los eventos con tu equipo, que se queda guardado para el siguiente evento.</p><button class="pri" data-a="newOrg">Crear organización</button></div>`}
+  ${others.length?`<h2 style="margin:22px 0 8px;font-size:18px">Eventos compartidos contigo</h2><div class="evlist">${others.map(e=>evRow(e,lbl(e))).join('')}</div>`:''}`}</div>
+  ${loaded&&orgsLoaded?`<button class="pri fab" data-a="newOrg" aria-label="Nueva organización">+</button>`:''}`;
+}
+const today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*6e4).toISOString().slice(0,10);
+function viewOrg(){
+  const o=orgs[curOrg];
+  if(!o)return topBar('Organización','',true)+`<div class="page">${orgsLoaded?'<div class="empty"><h2>No tienes acceso a esta organización</h2><p class="muted">Pide a un administrador que te agregue con tu Gmail.</p><button data-a="home">Volver</button></div>':'<p class="muted">Cargando…</p>'}</div>`;
+  const admin=isOrgAdmin(o),t=orgTab;
+  const evs=[...(o.events||[])].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
+  const up=evs.filter(x=>!x.date||x.date>=today()),past=evs.filter(x=>x.date&&x.date<today()).reverse();
+  let body;
+  if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
+    ${past.length?`<h2 style="margin:22px 0 8px;font-size:18px">Pasados</h2><div class="evlist">${past.map(e=>evRow(e,'')).join('')}</div>`:''}`
+    :`<div class="empty"><h2>${admin?'Primer evento':'Todavía no hay eventos'}</h2><p class="muted">${admin?'Toca + para crear un evento de esta organización.':'Un administrador los está preparando.'}</p>${admin?'<button class="pri" data-a="newEv">Crear evento</button>':''}</div>`;
+  else{const team=[...(o.team||[])].sort((a,b)=>((o.admins||[]).includes(b.email)-(o.admins||[]).includes(a.email))||(a.name||'').localeCompare(b.name||''));
+    body=`<div class="panel"><h2>Miembros</h2><p class="muted small" style="margin:4px 0 6px">Los administradores crean eventos y pueden editar todos. Los miembros aparecen para asignarles actividades.</p>
+    ${team.map(p=>{const own=p.email===o.ownerEmail,adm=(o.admins||[]).includes(p.email);
+      return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${adm?'admin':''}">${own?'Creador':adm?'Administrador':'Miembro'}</span><div class="em">${esc(p.email)}</div></div>
+      ${admin&&!own?`<div class="act">${adm?`<button class="ghost" data-a="orgUnadmin" data-em="${esc(p.email)}">Quitar admin</button>`:`<button data-a="orgAdmin" data-em="${esc(p.email)}">Hacer admin</button>`}<button class="ghost ib" data-a="orgRm" data-em="${esc(p.email)}" aria-label="Quitar de la organización">×</button></div>`:''}</div>`}).join('')}</div>
+    <div class="panel"><h2>Agregar miembro</h2><div class="two"><div><label for="np-name">Nombre</label><input id="np-name" placeholder="Ej. María"></div><div><label for="np-email">Gmail</label><input id="np-email" type="email" inputmode="email" autocapitalize="off" placeholder="maria@gmail.com"></div></div>
+    <button class="pri" style="margin-top:12px;width:100%" data-a="orgAddP">Agregar</button><div class="err" id="npErr"></div>
+    <p class="muted small">Cuando entre con ese Gmail, verá esta organización.</p></div>
+    ${admin?`<div class="panel"><h2>Nombre</h2>${field('org.name','Nombre de la organización',o.name,'text',false)}</div>`:''}`}
+  return topBar(o.name||'Organización',admin?'Administras':'Miembro',true)+`<main class="page">${body}</main>
+  ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}
+  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
 function viewEvent(){
@@ -458,6 +495,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#layer').innerHT
 /* ---------- team ---------- */
 function addPerson(email,name){
   const e=ev();email=low(email);
+  const o=orgOfEv(e);if(o&&!(o.members||[]).includes(email)){o.team=[...(o.team||[]),{email,name}];o.members=[...(o.members||[]),email];queue('orgs/'+o.id,{team:o.team,members:o.members})}
   if((e.team||[]).some(p=>p.email===email)&&(e.members||[]).includes(email))return;
   const team=[...(e.team||[])];if(!team.some(p=>p.email===email))team.push({email,name});
   const members=[...new Set([...(e.members||[]),email])];
@@ -474,14 +512,15 @@ function removePerson(email){const e=ev();if(email===e.ownerEmail)return;
 function stopEvent(){[unsubItems,unsubCosts,unsubFin,unsubCur].forEach(f=>f&&f());unsubItems=unsubCosts=unsubFin=unsubCur=null;itemsFor=moneyFor=null;items={};costs={};finance={};curEv=null;curLoaded=false}
 
 /* ---------- events & items ---------- */
-async function newEvent(){
+async function newEvent(orgId){
   const o={name:'',date:'',time:'',place:''};
   wizard({title:'Nuevo evento',steps:EVQ,get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],done:async()=>{
     if(!o.name)return;
     const id=newId('events');
-    const data={...o,venue:{},log:{shoutouts:[]},order:[],owner:user.uid,ownerEmail:myEmail,admins:[myEmail],members:[myEmail],team:[{email:myEmail,name:user.displayName||myEmail}],created:Date.now()};
+    const data={...o,orgId:orgId||'',venue:{},log:{shoutouts:[]},order:[],owner:user.uid,ownerEmail:myEmail,admins:[myEmail],members:[myEmail],team:[{email:myEmail,name:user.displayName||myEmail}],created:Date.now()};
     events[id]={id,...data};cur=id;tab='schedule';location.hash=id;render();
     try{await setDoc(doc(db,'events',id),data)}catch(err){console.error(err);setStatus('No se pudo crear el evento');return}
+    syncIndex(events[id]);
     subItems(id);
     sheet(`<div class="q">¿Respondemos las preguntas del lugar?</div><p class="muted">Personas esperadas, sonido y coordinador de piso. Puedes saltar cualquiera.</p><div class="acts"><button class="ghost" data-x="no">Después</button><button class="pri" data-x="yes">Sí, vamos</button></div>`);
     $('[data-x=no]').onclick=closeSheet;$('[data-x=yes]').onclick=()=>venueWizard(VENQ);}});
@@ -489,7 +528,7 @@ async function newEvent(){
 function venueWizard(steps){const e=ev();
   wizard({title:'Lugar',steps,get:k=>getP(e,k),team:()=>assignable(ev()),set:(k,v)=>setEv(k,v),done:()=>{tab='venue';render()}});}
 
-function allTemplates(){return BASE.concat((catalog.custom||[]).map(c=>({...c,custom:1})))}
+function allTemplates(){return BASE.concat(myCustom().map(c=>({...c,custom:1})))}
 function openAdd(){
   const draw=(q='')=>{const ql=q.toLowerCase(),all=allTemplates(),t=all.map((x,ix)=>({...x,ix})).filter(x=>!ql||(x.name+' '+x.cat).toLowerCase().includes(ql));
     const cats=[...new Set(Object.keys(CATS).concat(t.map(x=>x.cat)))].filter(c=>t.some(x=>x.cat===c));
@@ -504,17 +543,17 @@ function openAdd(){
   $('[data-x=close]').onclick=closeSheet;
   $('[data-x=new]').onclick=()=>createCustom($('#tq').value.trim());
   $('#tplbox').onclick=e=>{const all=allTemplates(),d=e.target.closest('[data-del]');
-    if(d){e.stopPropagation();const x=all[+d.dataset.del];catalog.custom=catalog.custom.filter(c=>!(c.name===x.name&&c.cat===x.cat));saveCatalog();draw($('#tq').value);return}
+    if(d){e.stopPropagation();const x=all[+d.dataset.del];setCustom(myCustom().filter(c=>!(c.name===x.name&&c.cat===x.cat)));draw($('#tq').value);return}
     const b=e.target.closest('[data-t]');if(b)addItem(all[+b.dataset.t])};
 }
-function saveCatalog(){setDoc(doc(db,'users',user.uid),{custom:catalog.custom},{merge:true}).catch(console.error)}
+
 function createCustom(name){
   const o={name,cat:''};
   wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[
     {k:'name',q:'¿Cómo se llama la actividad?',ph:'Ej. Drama del hijo pródigo',req:1},
-    {k:'cat',q:'¿En qué categoría va?',t:'select',opts:[...new Set(Object.keys(CATS).concat((catalog.custom||[]).map(c=>c.cat)))],ph:'Elige o escribe una nueva',req:1}],
+    {k:'cat',q:'¿En qué categoría va?',t:'select',opts:[...new Set(Object.keys(CATS).concat(myCustom().map(c=>c.cat)))],ph:'Elige o escribe una nueva',req:1}],
     done:()=>{if(!o.name||!o.cat)return;const tpl={name:o.name,cat:o.cat,duration:'',materials:''};
-      if(!catalog.custom.some(c=>c.name===tpl.name&&c.cat===tpl.cat)){catalog.custom.push(tpl);saveCatalog()}
+      if(!myCustom().some(c=>c.name===tpl.name&&c.cat===tpl.cat))setCustom([...myCustom(),tpl]);
       addItem(tpl,true)}});
 }
 async function addItem(tpl,isNew){
@@ -527,7 +566,7 @@ async function addItem(tpl,isNew){
   wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),team:()=>assignable(ev()),
     done:()=>{if(isNew)learn(ref);render();setTimeout(()=>document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}),60)}});
 }
-function learn(it){const c=catalog.custom.find(x=>x.name===it.name&&x.cat===it.cat);if(c&&(c.duration!==it.duration||c.materials!==it.materials)){c.duration=it.duration;c.materials=it.materials;saveCatalog()}}
+function learn(it){const l=myCustom().map(c=>({...c})),c=l.find(x=>x.name===it.name&&x.cat===it.cat);if(c&&(c.duration!==it.duration||c.materials!==it.materials)){c.duration=it.duration;c.materials=it.materials;setCustom(l)}}
 function fillAll(){
   const e=ev(),admin=isAdmin(e)&&curTab(e)!=='mine';const todo=ordered().filter(i=>(admin||i.assignee===myEmail)&&missing(i).filter(k=>admin||k!=='assignee').length);let n=0;
   const nextOne=()=>{if(n>=todo.length){render();return}const it=todo[n++];
@@ -562,19 +601,41 @@ function editItem(id){
   }
 }
 
+/* ---------- organizations ---------- */
+function newOrg(){
+  const o={name:''};
+  wizard({title:'Nueva organización',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[{k:'name',q:'¿Cómo se llama tu organización?',ph:'Ej. Iglesia Shekina',hint:'Tu iglesia, ministerio o grupo. Puedes cambiarlo después.',req:1}],
+    done:async()=>{if(!o.name)return;const id=newId('orgs');
+      // Events you created before organizations existed move into your first one.
+      const legacy=Object.values(events).filter(e=>e.owner===user.uid&&!e.orgId);
+      const first=!Object.keys(orgs).length;
+      const data={name:o.name,owner:user.uid,ownerEmail:myEmail,admins:[myEmail],members:[myEmail],team:[{email:myEmail,name:user.displayName||myEmail}],
+        custom:first?(catalog.custom||[]):[],events:first?legacy.map(e=>({id:e.id,name:e.name||'',date:e.date||'',time:e.time||'',place:e.place||''})):[],created:Date.now()};
+      if(first)legacy.forEach(e=>(e.team||[]).forEach(p=>{if(!data.members.includes(p.email)){data.members.push(p.email);data.team.push(p)}}));
+      orgs[id]={id,...data};openOrg(id);
+      try{await setDoc(doc(db,'orgs',id),data);if(first)for(const e of legacy){e.orgId=id;await updateDoc(doc(db,'events',e.id),{orgId:id})}}
+      catch(err){console.error(err);setStatus('No se pudo crear la organización')}}});
+}
+function orgSetAdmin(email,on){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;const admins=(o.admins||[]).filter(x=>x!==email);if(on)admins.push(email);o.admins=admins;queue('orgs/'+o.id,{admins})}
+function orgRemove(email){const o=orgs[curOrg];if(!o||email===o.ownerEmail)return;o.team=(o.team||[]).filter(p=>p.email!==email);o.members=(o.members||[]).filter(x=>x!==email);o.admins=(o.admins||[]).filter(x=>x!==email);
+  queue('orgs/'+o.id,{team:o.team,members:o.members,admins:o.admins})}
+function orgAdd(email,name){const o=orgs[curOrg];if(!o||(o.members||[]).includes(email))return;o.team=[...(o.team||[]),{email,name}];o.members=[...(o.members||[]),email];queue('orgs/'+o.id,{team:o.team,members:o.members})}
+function openOrg(id){cur=null;stopEvent();curOrg=id;orgTab='events';if(location.hash!=='#o-'+id)location.hash='o-'+id;render();scrollTo(0,0)}
+
 /* ---------- account deletion (required by Google Play) ---------- */
 function confirmDelete(){
-  const mine=Object.values(events).filter(e=>e.owner===user.uid);
-  sheet(`<div class="q">¿Eliminar tu cuenta?</div><p>Se borran tu cuenta, tus plantillas${mine.length?` y ${mine.length===1?'el evento que creaste':`los ${mine.length} eventos que creaste`}: ${esc(mine.map(e=>e.name).join(', '))}`:''}. No se puede deshacer.</p>
+  const myOrgs=Object.values(orgs).filter(o=>o.owner===user.uid);
+  const mine=Object.values(events).filter(e=>e.owner===user.uid).concat(myOrgs.flatMap(o=>(o.events||[]).filter(x=>!events[x.id]||events[x.id].owner!==user.uid)));
+  sheet(`<div class="q">¿Eliminar tu cuenta?</div><p>Se borran tu cuenta${myOrgs.length?`, ${myOrgs.length===1?'la organización':'las organizaciones'} ${esc(myOrgs.map(o=>o.name).join(', '))}`:''}, tus plantillas${mine.length?` y ${mine.length===1?'el evento que creaste':`los ${mine.length} eventos que creaste`}: ${esc(mine.map(e=>e.name).join(', '))}`:''}. No se puede deshacer.</p>
   <p class="muted small">Si participas en eventos de otras personas, tu nombre seguirá en esos equipos hasta que un coordinador te quite.</p>
   <label for="delc">Escribe ELIMINAR para confirmar</label><input id="delc" autocapitalize="characters" autocomplete="off"><div class="err" id="delErr"></div>
   <div class="acts"><button class="ghost" data-x="no">Cancelar</button><button class="pri" data-x="yes" style="background:#c2410c;border-color:#c2410c">Eliminar todo</button></div>`);
   $('[data-x=no]').onclick=closeSheet;
   $('[data-x=yes]').onclick=async()=>{if($('#delc').value.trim().toUpperCase()!=='ELIMINAR'){$('#delErr').textContent='Escribe ELIMINAR para confirmar.';return}
     const btn=$('[data-x=yes]');btn.disabled=true;btn.textContent='Eliminando…';
-    try{await deleteAccount(mine);$('#layer').innerHTML=''}catch(err){console.error(err);btn.disabled=false;btn.textContent='Eliminar todo';$('#delErr').textContent='No se pudo eliminar ('+(err.code||'error')+'). Intenta de nuevo.'}};
+    try{await deleteAccount(mine,myOrgs);$('#layer').innerHTML=''}catch(err){console.error(err);btn.disabled=false;btn.textContent='Eliminar todo';$('#delErr').textContent='No se pudo eliminar ('+(err.code||'error')+'). Intenta de nuevo.'}};
 }
-async function deleteAccount(mine){
+async function deleteAccount(mine,myOrgs=[]){
   const u=auth.currentUser;
   // Re-confirm identity first so the account deletion itself can't fail halfway.
   try{await reauthenticateWithPopup(u,new GoogleAuthProvider())}catch(err){if(err.code!=='auth/popup-blocked'&&err.code!=='auth/operation-not-supported-in-this-environment')throw err}
@@ -582,6 +643,8 @@ async function deleteAccount(mine){
   for(const e of mine){const bt=writeBatch(db);
     for(const sub of ['items','costs']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
     bt.delete(doc(db,'events',e.id,'private','finance'));bt.delete(doc(db,'events',e.id));await bt.commit()}
+  for(const o of myOrgs)await deleteDoc(doc(db,'orgs',o.id));
+  [unsubOrgs].forEach(f=>f&&f());
   await deleteDoc(doc(db,'users',user.uid));
   await deleteUser(u);
   cur=null;history.replaceState(null,'',location.pathname);
@@ -596,9 +659,17 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='menu'){menuOpen=!menuOpen;render()}
   else if(a==='logout'){menuOpen=false;signOut(auth)}
   else if(a==='delAcct'){menuOpen=false;render();confirmDelete()}
-  else if(a==='newEv')newEvent();
+  else if(a==='newEv')newEvent(curOrg);
+  else if(a==='newOrg')newOrg();
+  else if(a==='openOrg')openOrg(b.dataset.id);
+  else if(a==='orgTab'){orgTab=b.dataset.t;render();scrollTo(0,0)}
+  else if(a==='orgAdmin'){orgSetAdmin(b.dataset.em,true);render()}
+  else if(a==='orgUnadmin'){orgSetAdmin(b.dataset.em,false);render()}
+  else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
+  else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
+  else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
   else if(a==='open')openEvent(b.dataset.id);
-  else if(a==='home'){cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}
+  else if(a==='home'){cur=null;curOrg=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}
   else if(a==='tab'){tab=b.dataset.t;render();scrollTo(0,0)}
   else if(a==='add')openAdd();
   else if(a==='edit'){if(!e.target.closest('.grip'))editItem(b.dataset.id)}
@@ -615,11 +686,11 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='unadmin'){setAdmin(b.dataset.em,false);render()}
   else if(a==='rmP'){removePerson(b.dataset.em);render()}
   else if(a==='copy'){try{await navigator.clipboard.writeText($('#lnk').value);b.textContent='Copiado'}catch(_){$('#lnk').select()}}
-  else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
+  else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));const cs=await getDocs(collection(db,'events',id,'costs'));cs.forEach(d=>bt.delete(d.ref));bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id)});
-$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
+$('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){orgs[curOrg].name=e.target.value;queue('orgs/'+curOrg,{name:e.target.value});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
   if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
@@ -628,7 +699,7 @@ $('#app').addEventListener('change',e=>{const s=e.target;
 $('#app').addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&!document.activeElement.matches('#app input,#app textarea'))render()},0));
 
 /* ---------- live data ---------- */
-function openEvent(id){cur=id;tab=null;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
+function openEvent(id){curOrg=null;cur=id;tab=null;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
 function subItems(id,force){
   if(itemsFor===id&&!force)return;stopEvent();itemsFor=id;
   unsubCur=onSnapshot(doc(db,'events',id),d=>{curLoaded=true;curEv=d.exists()?overlay(evPath(id),{id,...d.data()}):null;
@@ -649,6 +720,11 @@ function checkMoney(){
 function remember(e){const v=(catalog.visited||[]).filter(x=>x.id!==e.id);const item={id:e.id,name:e.name||'',date:e.date||'',place:e.place||''};
   const old=(catalog.visited||[]).find(x=>x.id===e.id);if(old&&old.name===item.name&&old.date===item.date&&old.place===item.place)return;
   catalog.visited=[item,...v].slice(0,30);setDoc(doc(db,'users',user.uid),{visited:catalog.visited},{merge:true}).catch(console.error)}
+function subOrgs(){
+  unsubOrgs=onSnapshot(query(collection(db,'orgs'),where('members','array-contains',myEmail)),snap=>{
+    const next={};snap.docs.forEach(d=>{next[d.id]=overlay('orgs/'+d.id,{id:d.id,...d.data()})});orgs=next;orgsLoaded=true;checkMoney();if(!$('#layer').innerHTML)render();
+  },err=>{console.error(err);orgsLoaded=true;render()});
+}
 function subEvents(){
   unsubEvents=onSnapshot(query(collection(db,'events'),where('members','array-contains',myEmail)),snap=>{
     const next={};snap.docs.forEach(d=>{next[d.id]=overlay(evPath(d.id),{id:d.id,...d.data()})});
@@ -656,13 +732,14 @@ function subEvents(){
   },err=>{console.error(err);loaded=true;render()});
   unsubCat=onSnapshot(doc(db,'users',user.uid),d=>{catalog={custom:[],visited:[],...(d.data()||{})};if(!cur&&!$('#layer').innerHTML)render()},console.error);
 }
-window.addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(user&&h&&h!==cur)openEvent(h)});
+function route(){const h=location.hash.slice(1);if(!user)return;if(h.startsWith('o-')){if(h.slice(2)!==curOrg||cur)openOrg(h.slice(2))}else if(h&&h!==cur)openEvent(h)}
+window.addEventListener('hashchange',route);
 
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 onAuthStateChanged(auth,u=>{
-  [unsubEvents,unsubCat].forEach(f=>f&&f());stopEvent();
-  user=u;myEmail=low(u?.email);events={};items={};loaded=false;
-  if(u){subEvents();const h=location.hash.slice(1);if(h){cur=h;subItems(h)}}else cur=null;
+  [unsubEvents,unsubCat,unsubOrgs].forEach(f=>f&&f());stopEvent();
+  user=u;myEmail=low(u?.email);events={};items={};orgs={};loaded=false;orgsLoaded=false;curOrg=null;
+  if(u){subOrgs();subEvents();const h=location.hash.slice(1);if(h.startsWith('o-'))curOrg=h.slice(2);else if(h){cur=h;subItems(h)}}else cur=null;
   render();
 });
 </script>
