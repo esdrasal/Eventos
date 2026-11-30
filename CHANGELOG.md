@@ -10,9 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
-- Cada evento tiene tres etapas: Pre (reuniones y tareas previas), Producción (guion, necesidades y tareas del día) y Post (tareas de cierre y bitácora).
-- El evento abre en la etapa según la fecha: antes → Pre, el día → Producción, después → Post. El coordinador de piso abre en Necesidades; el encargado en Lo mío.
-- Las tareas existentes quedan en Pre. Cada tarea tiene etapa y se puede mover.
+- Cada evento tiene tres etapas: Sembrar (reuniones y tareas previas), Servir (guion, necesidades y tareas del día) y Agradecer (tareas de cierre y bitácora).
+- El evento abre en la etapa según la fecha: antes → Sembrar, el día → Servir, después → Agradecer. El coordinador de piso abre en Necesidades; el encargado en Lo mío.
+- Las tareas existentes quedan en Sembrar. Cada tarea tiene etapa y se puede mover.
 - Organización: nueva pestaña Tareas con las tareas típicas por etapa (empieza vacía). En un evento se cargan con un toque, y cualquier tarea se puede guardar como típica.
 - Se quitaron las sugerencias de tareas predefinidas.
 
