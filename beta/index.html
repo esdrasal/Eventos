@@ -373,12 +373,29 @@ function viewEvent(){
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
+/* ---------- participantes de una actividad ---------- */
+function crewLabel(it){const c=(it.crew||[]).length,n=Number(it.people)||0;if(!n&&!c)return'';if(!n)return ppl(c);return c?`${c}/${n} personas`:ppl(n)}
+function crewBlock(e,it,can){const c=it.crew||[],n=Number(it.people)||0,falt=n-c.length;
+  const avail=assignable(e).filter(p=>!c.some(x=>x.email===p.email)&&p.email!==it.assignee);
+  return `<label>Participantes${n?` <span class="muted small">(${c.length} de ${n}${falt>0?` · faltan ${falt}`:''})</span>`:''}</label>
+  ${c.map((p,i)=>`<div class="person" style="padding:6px 0"><div class="who"><b>${esc(p.name)}</b>${p.email?`<div class="em">${esc(p.email)}</div>`:'<div class="em">Sin cuenta en la app</div>'}</div>${can?`<button class="ghost ib" data-crm="${i}" aria-label="Quitar">×</button>`:''}</div>`).join('')||'<p class="muted small" style="margin:0">Todavía nadie anotado.</p>'}
+  ${can?`${avail.length?`<div class="chips">${avail.slice(0,12).map(p=>`<button data-cadd="${esc(p.email)}">+ ${esc(p.name||p.email)}</button>`).join('')}</div>`:''}
+  <div class="addrow"><input id="crn" placeholder="Nombre (si no usa la app)" enterkeyhint="done"><button data-cname="1">Agregar</button></div>`:''}`}
+function bindCrew(e,it){const box=$('#crewbox');if(!box)return;const save=c=>{setIt(it,'crew',c);if(items[it.id])items[it.id].crew=c;box.innerHTML=crewBlock(e,it,true)};
+  box.onclick=ev2=>{const t=ev2.target.closest('button');if(!t)return;const c=[...(it.crew||[])];
+    if(t.dataset.crm!==undefined){c.splice(+t.dataset.crm,1);save(c)}
+    else if(t.dataset.cadd){const p=assignable(e).find(x=>x.email===t.dataset.cadd);if(p){c.push({name:p.name||p.email.split('@')[0],email:p.email});save(c)}}
+    else if(t.dataset.cname){const i=$('#crn'),v=i.value.trim();if(!v)return;
+      const m=assignable(e).find(x=>(x.name||'').toLowerCase()===v.toLowerCase()||x.email===low(v));
+      if(m&&c.some(x=>x.email===m.email))return;c.push(m?{name:m.name||v,email:m.email}:{name:v});save(c)}};
+  box.onkeydown=ev2=>{if(ev2.key==='Enter'&&ev2.target.id==='crn'){ev2.preventDefault();box.querySelector('[data-cname]').click()}};
+}
 function card(e,it,drag){
-  const m=missing(it),own=it.assignee===myEmail,ms=mats(it);
-  return `<div class="card${own?' mine':''}" tabindex="0" data-a="edit" data-id="${esc(it.id)}"><div>
-    <div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span>${it.duration?`<span class="dur">· ${esc(it.duration)} min</span>`:''}${own?'<span class="tu">Tú</span>':''}<span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'}">${esc(it.cat||'Otra')}</span></div>
+  const m=missing(it),own=it.assignee===myEmail,ms=mats(it),inCrew=!own&&(it.crew||[]).some(p=>p.email&&p.email===myEmail);
+  return `<div class="card${own||inCrew?' mine':''}" tabindex="0" data-a="edit" data-id="${esc(it.id)}"><div>
+    <div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span>${it.duration?`<span class="dur">· ${esc(it.duration)} min</span>`:''}${own?'<span class="tu">Tú</span>':''}${inCrew?'<span class="tu">Participas</span>':''}<span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'}">${esc(it.cat||'Otra')}</span></div>
     <h3>${esc(it.name)}</h3>
-    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
+    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',crewLabel(it),!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
     ${ms.length?`<div class="meta">${esc(ms.join(', '))}</div>`:''}
     ${m.length&&!isReader(e)?`<span class="miss">Falta: ${esc(m.map(k=>LBL[k]).join(', '))}</span>`:''}</div>
     ${drag?`<div class="grip" aria-label="Arrastrar para mover">${ic('grip',1)}</div>`:'<div style="width:8px"></div>'}</div>`;
@@ -490,6 +507,7 @@ function viewNeeds(e){
       <button class="readyb" data-a="ready" data-id="${esc(it.id)}" aria-pressed="${!!it.ready}" ${can?'':'disabled'}>${it.ready?'✓ Listo':'Marcar listo'}</button></div>
       <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),it.duration&&it.duration+' min'].filter(Boolean).join(' · '))}</div>
       ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-chk="${esc(it.id)}" data-m="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Sin materiales anotados</div>'}
+      ${(it.crew||[]).length?`<div class="small" style="margin-top:6px"><b>Participan:</b> ${esc(it.crew.map(p=>p.name).join(', '))}${Number(it.people)>it.crew.length?` <span class="late">· faltan ${Number(it.people)-it.crew.length}</span>`:''}</div>`:''}
       ${it.notes?`<div class="small muted" style="margin-top:6px">Nota: ${esc(it.notes)}</div>`:''}</section>`}).join('')
   :'<div class="empty"><p class="muted">Todavía no hay actividades.</p></div>'}`;
 }
@@ -721,8 +739,9 @@ function editItem(id){
   if(!can){const ms=mats(it);
     sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="ghost" data-x="close">Cerrar</button></div>
     <div class="q">${esc(it.name)}</div>
-    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
+    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',crewLabel(it),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
     ${ms.length?`<h3>Materiales</h3><ul style="margin:6px 0 12px;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
+    ${(it.crew||[]).length||it.people?`<div style="margin-bottom:10px">${crewBlock(e,it,false)}</div>`:''}
     ${it.notes?`<h3>Notas</h3><p style="margin:6px 0">${esc(it.notes)}</p>`:''}`);
     $('[data-x=close]').onclick=closeSheet;return}
   sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="pri" data-x="close">Listo</button></div>
@@ -730,15 +749,16 @@ function editItem(id){
   ${field('i.name','Actividad',it.name,'text',roAll)}<label for="f-i.assignee">Encargado</label>${personSelect(e,'i.assignee',it.assignee,roAll)}
   ${field('i.materials','Materiales (separados por comas)',it.materials,'area',roDet)}
   <div class="two"><div>${field('i.duration','Duración (min)',it.duration,'number',roDet,'inputmode="numeric" min="0"')}</div><div>${field('i.cost','Costo ($)',it.cost,'number',roDet,'inputmode="decimal" min="0" step="0.01"')}</div></div>
-  ${field('i.people','Personas necesarias',it.people,'number',roDet,'inputmode="numeric" min="0"')}${field('i.notes','Notas',it.notes,'area',roDet)}
+  ${field('i.people','Personas necesarias',it.people,'number',roDet,'inputmode="numeric" min="0"')}<div id="crewbox">${crewBlock(e,it,can)}</div>${field('i.notes','Notas',it.notes,'area',roDet)}
   ${admin?'<div class="acts"><button class="ghost" data-x="del">Quitar del programa</button><button data-x="dup">Duplicar</button></div>':''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('i.'))return;let v=ev2.target.value;if(ev2.target.type==='number'&&v!=='')v=Number(v);
-    const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v))};
-  $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+    const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v));if(k==='people'){const b=$('#crewbox');if(b)b.innerHTML=crewBlock(e,it,true)}};
+  $('#layer').oninput=ev2=>{if(ev2.target.id!=='crn')onCh(ev2)};$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+  bindCrew(e,it);
   $('[data-x=close]').onclick=closeSheet;
   if(admin){
     $('[data-x=del]').onclick=async()=>{delete items[id];deleteDoc(doc(db,'events',e.id,'costs',id)).catch(()=>{});setEv('order',(e.order||[]).filter(x=>x!==id));closeSheet();await deleteDoc(doc(db,'events',e.id,'items',id)).catch(console.error)};
-    $('[data-x=dup]').onclick=async()=>{const nid=newId('events/'+e.id+'/items');const {id:_,cost:cst,start:_s,ix:_i,...rest}=it;const c={...rest,checks:[],ready:false,created:Date.now()};items[nid]={id:nid,...c};
+    $('[data-x=dup]').onclick=async()=>{const nid=newId('events/'+e.id+'/items');const {id:_,cost:cst,start:_s,ix:_i,...rest}=it;const c={...rest,checks:[],ready:false,crew:[],created:Date.now()};items[nid]={id:nid,...c};
       if(!blank(cst)){costs[nid]={cost:cst};setDoc(doc(db,'events',e.id,'costs',nid),{cost:cst}).catch(console.error)}
       const ord=[...(e.order||[])];ord.splice(ord.indexOf(id)+1,0,nid);closeSheet();await setDoc(doc(db,'events',e.id,'items',nid),c).catch(console.error);setEv('order',ord)};
   }

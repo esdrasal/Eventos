@@ -12,6 +12,7 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 ## Beta (sin publicar)
 - Ya no hay actividades predefinidas: cada organización ve solo las plantillas que crea su equipo. Las categorías se mantienen.
 - Nueva opción "Importar plantillas desde una lista" (Categoría | Nombre | minutos | materiales).
+- Participantes por actividad: miembros (nombre y correo) o solo nombre; muestra cuántos faltan.
 - Organización: nueva pestaña Actividades para ver, crear, editar, borrar, importar y exportar las plantillas.
 
 ## v1.1.0 (30 nov 2026)

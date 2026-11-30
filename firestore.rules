@@ -105,7 +105,7 @@ service cloud.firestore {
           evAdmin()
           || (resource.data.assignee == me()
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready']))
+                   .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready', 'crew']))
           || (ev().get('venue', {}).get('coordPiso', '') == me()
               && request.resource.data.diff(resource.data).affectedKeys()
                    .hasOnly(['checks', 'ready']))
