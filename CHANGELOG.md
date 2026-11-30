@@ -1,0 +1,17 @@
+# Versiones
+
+Cómo publicamos:
+
+1. Cada cambio se prueba primero en el simulador local.
+2. Se sube a **beta**: https://esdrasal.github.io/Eventos/beta/. Usa los **datos reales**, así que se prueba con cuidado.
+3. Cuando Esdras lo aprueba, se pasa a la versión principal (`/Eventos/`), que es la que abre la app de Play, y se marca con una etiqueta de git (`v1.1.0`, etc.).
+4. Si algo sale mal, se vuelve a la etiqueta anterior.
+
+Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
+
+## Beta (sin publicar)
+- Editar el nombre y el correo de un miembro desde Miembros → Editar. El correo se actualiza en todos los eventos de la organización: equipo, actividades, pendientes, reuniones, coordinador de piso y sonido.
+- "Hacer admin" y "Quitar de la organización" se movieron dentro de Editar.
+
+## v1.0.0 (30 nov 2026)
+- Primera versión en prueba interna de Google Play (`com.vidaplenadev.eventos`).
