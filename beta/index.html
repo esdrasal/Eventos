@@ -268,12 +268,21 @@ const assignable=e=>{const m=new Map();[...(orgOfEv(e)?.team||[]),...(e.team||[]
 function roleOf(e,em){if((e.admins||[]).includes(em))return'admin';if(e.venue?.coordPiso===em)return'piso';if(e.venue?.sound==='Sí'&&e.venue?.soundOwner===em)return'sound';return Object.values(items).some(i=>i.assignee===em)?'enc':'team'}
 const ROLE={admin:'Coordinador',piso:'Coord. de piso',sound:'Sonido',enc:'Encargado',team:'Sin actividad'};
 function myRole(e){if(isAdmin(e))return'admin';if(isPiso(e))return'piso';if(isReader(e))return'reader';return'enc'}
+// Every event has three stages: Pre (before), Producción (the day), Post (after).
+const STAGES=[['pre','Pre'],['prod','Producción'],['post','Post']];
+const STAGE_TASKS={pre:'Tareas previas',prod:'Tareas del día',post:'Tareas de cierre'};
+const stageOf=t=>t.stage||'pre';
 function tabsFor(e){const r=myRole(e);
-  if(r==='admin')return[['schedule','Programa','list'],['tasks','Tareas','tasks'],['needs','Necesidades','needs'],['details','Detalles','place'],['log','Bitácora','log']];
-  if(r==='piso')return[['needs','Necesidades','needs'],['schedule','Programa','list'],['tasks','Tareas','tasks'],['details','Detalles','place'],['log','Bitácora','log']];
-  if(r==='enc')return[['mine','Lo mío','me'],['schedule','Programa','list'],['tasks','Tareas','tasks'],['details','Detalles','place'],['log','Bitácora','log']];
-  return[['schedule','Programa','list'],['details','Lugar','place'],['log','Bitácora','log']]}
-function curTab(e){const t=tabsFor(e);return t.some(x=>x[0]===tab)?tab:t[0][0]}
+  if(r==='admin')return[['pre','Pre','tasks'],['prod','Producción','list'],['post','Post','log'],['details','Detalles','place']];
+  if(r==='piso')return[['prod','Producción','list'],['pre','Pre','tasks'],['post','Post','log'],['details','Detalles','place']];
+  if(r==='enc')return[['mine','Lo mío','me'],['pre','Pre','tasks'],['prod','Producción','list'],['post','Post','log'],['details','Detalles','place']];
+  return[['prod','Programa','list'],['details','Lugar','place'],['post','Bitácora','log']]}
+// Opens on the stage that matches the date: before → Pre, that day → Producción, after → Post.
+function stageByDate(e){if(!e.date)return'pre';const d=today();return d<e.date?'pre':d===e.date?'prod':'post'}
+function curTab(e){const t=tabsFor(e);if(t.some(x=>x[0]===tab))return tab;const r=myRole(e);
+  const want=r==='admin'?stageByDate(e):r==='enc'?'mine':'prod';return t.some(x=>x[0]===want)?want:t[0][0]}
+let prodSeg=null;
+function curSeg(e){const ok=isReader(e)?['guion']:['guion','needs','day'];if(ok.includes(prodSeg))return prodSeg;return isPiso(e)&&!isAdmin(e)?'needs':'guion'}
 
 /* ---------- helpers ---------- */
 function fmtDate(d,o){if(!d)return'';return new Date(d+'T12:00').toLocaleDateString('es-SV',o||{weekday:'long',day:'numeric',month:'long'})}
@@ -340,6 +349,7 @@ function viewOrg(){
   const up=evs.filter(x=>!x.date||x.date>=today()),past=evs.filter(x=>x.date&&x.date<today()).reverse();
   let body;
   if(t==='acts')body=viewOrgActs(o,admin);
+  else if(t==='otasks')body=viewOrgTasks(o,admin);
   else if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
     ${past.length?`<h2 style="margin:22px 0 8px;font-size:18px">Pasados</h2><div class="evlist">${past.map(e=>evRow(e,'')).join('')}</div>`:''}`
     :`<div class="empty"><h2>${admin?'Primer evento':'Todavía no hay eventos'}</h2><p class="muted">${admin?'Toca + para crear un evento de esta organización.':'Un administrador los está preparando.'}</p>${admin?'<button class="pri" data-a="newEv">Crear evento</button>':''}</div>`;
@@ -361,15 +371,16 @@ function viewOrg(){
     ${admin?`<div class="panel"><h2>Nombre</h2>${field('org.name','Nombre de la organización',o.name,'text',false)}</div>`:''}`}
   return topBar(o.name||'Organización',admin?'Administras':'Miembro',true)+`<main class="page">${body}</main>
   ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}${t==='acts'&&admin?`<button class="pri fab" data-a="tplNew" aria-label="Nueva actividad">+</button>`:''}
-  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team'],['acts','Actividades','tasks']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
+  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team'],['acts','Actividades','me'],['otasks','Tareas','tasks']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
 function viewEvent(){
   const e=ev(),t=curTab(e),tabs=tabsFor(e);
   const sub=[e.date&&fmtDate(e.date,{weekday:'short',day:'numeric',month:'short'}),e.time&&hhmm(toMin(e.time)),e.place].filter(Boolean).join(' · ');
-  const body=t==='schedule'?viewSchedule(e,false):t==='mine'?viewSchedule(e,true):t==='needs'?viewNeeds(e):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='tasks'?viewTasks(e):viewLog(e);
+  const seg=curSeg(e);
+  const body=t==='mine'?viewSchedule(e,true):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='pre'?viewPre(e):t==='prod'?viewProd(e,seg):viewPost(e);
   return topBar(e.name||'Evento sin nombre',sub||'Sin fecha ni lugar',true)+`<main class="page">${body}</main>
-  ${t==='schedule'&&isAdmin(e)?`<button class="pri fab" data-a="add" aria-label="Agregar actividad">+</button>`:''}
+  ${t==='prod'&&seg==='guion'&&isAdmin(e)?`<button class="pri fab" data-a="add" aria-label="Agregar actividad">+</button>`:''}
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
@@ -410,7 +421,7 @@ function viewSchedule(e,onlyMine){
   const snd=onlyMine&&isSound(e);
   const myT=onlyMine?Object.values(tasks).filter(t=>!t.done&&t.assignee===myEmail).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')):[];
   const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span>${snd?'<span>Sonido</span>':''}${myT.length?`<span>${myT.length} ${myT.length===1?'pendiente':'pendientes'}</span>`:''}</div>
-    ${myT.length?`<div class="panel"><h2>Tus pendientes</h2>${myT.map(t=>taskRow(e,t)).join('')}</div>`:''}${snd?soundCard(e,true):''}`
+    ${myT.length?`<div class="panel"><h2>Tus tareas</h2>${myT.map(t=>taskRow(e,t,true)).join('')}</div>`:''}${snd?soundCard(e,true):''}`
     :`<div class="sum"><span>${e.time?esc(hhmm(toMin(e.time)))+(total?' – '+esc(hhmm(toMin(e.time)+total)):''):'Sin hora de inicio'}</span><span>${total} min</span>${reader?'':`<span>${money(cost)}</span>`}</div>`;
   return `${head}
   ${reader?'<div class="note">Estás viendo el programa como lector.</div>':''}
@@ -429,12 +440,11 @@ function soundCard(e,mine){const v=e.venue||{},ms=split(v.soundItems),ch=v.sound
 const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmail);
 
 /* ---------- tareas y reuniones ---------- */
-const TODO_TPL=['Confirmar el lugar','Confirmar sonido','Comprar materiales','Imprimir material','Ensayo general','Preparar merienda','Invitar a los niños','Hacer publicidad','Confirmar voluntarios','Preparar decoración'];
 const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
 const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
-function taskRow(e,t){const late=!t.done&&t.due&&t.due<today();
+function taskRow(e,t,showStage){const late=!t.done&&t.due&&t.due<today();
   return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canTask(t)?'':'disabled'} aria-label="Listo">
-  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[t.assignee?esc(pname(e,t.assignee)):'Sin encargado',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
+  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',t.assignee?esc(pname(e,t.assignee)):'Sin encargado',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
 function gcal(m,e){if(!m.date||!m.time)return'';const f=(d,mi)=>{const x=new Date(d+'T00:00');x.setMinutes(mi);const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`};
   const st=toMin(m.time),q=new URLSearchParams({action:'TEMPLATE',text:m.title||'Reunión',dates:f(m.date,st)+'/'+f(m.date,st+(Number(m.duration)||60)),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone,
     details:[e.name&&'Evento: '+e.name,m.notes].filter(Boolean).join('\n\n'),location:m.place||''});
@@ -445,37 +455,54 @@ function meetCard(e,m){const g=gcal(m,e);
   <div><h3>${esc(m.title||'Reunión')}</h3><div class="meta" style="white-space:normal">${esc([m.date&&fmtDate(m.date,{weekday:'long'}),m.time&&hhmm(toMin(m.time)),m.place].filter(Boolean).join(' · ')||'Falta fecha y hora')}</div>
   ${(m.attendees||[]).length?`<div class="meta" style="white-space:normal">Con ${esc(m.attendees.map(x=>pname(e,x)).join(', '))}</div>`:''}
   <div class="mbtns">${g?`<a class="btn" href="${esc(g)}" target="_blank" rel="noopener">${ic('cal')} Google Calendar</a>`:''}<a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(meetText(m,e))}" target="_blank" rel="noopener">WhatsApp</a></div></div></div>`}
-function viewTasks(e){
-  const admin=isAdmin(e),all=Object.values(tasks);
-  const open=all.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.created||0)-(b.created||0));
-  const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+function stageHead(e,st){const when=st==='pre'?(e.date?'Hasta el '+dShort(e.date):'Antes del evento'):st==='prod'?(e.date?dShort(e.date):'El día del evento'):(e.date?'Después del '+dShort(e.date):'Después del evento');
+  return `<div class="sum"><span>${STAGES.find(x=>x[0]===st)[1]}</span><span>${esc(when)}</span></div>`}
+function meetingsPanel(e){const admin=isAdmin(e);
   const ms=Object.values(meetings).sort((a,b)=>((a.date||'9999')+(a.time||'')).localeCompare((b.date||'9999')+(b.time||'')));
   const upM=ms.filter(m=>!m.date||m.date>=today()),pastM=ms.filter(m=>m.date&&m.date<today()).reverse();
-  const have=new Set(all.map(t=>t.text.toLowerCase()));
   return `<div class="panel"><div class="sh"><h2>Reuniones</h2>${admin?'<button data-a="newMeet">+ Reunión</button>':''}</div>
     ${upM.map(m=>meetCard(e,m)).join('')||`<p class="muted small" style="margin:6px 0 0">${admin?'Agenda una reunión de planificación con tu equipo.':'No hay reuniones agendadas.'}</p>`}
-    ${pastM.length?`<details><summary>Reuniones pasadas (${pastM.length})</summary>${pastM.map(m=>meetCard(e,m)).join('')}</details>`:''}</div>
-  <div class="panel"><h2>Pendientes</h2>
+    ${pastM.length?`<details><summary>Reuniones pasadas (${pastM.length})</summary>${pastM.map(m=>meetCard(e,m)).join('')}</details>`:''}</div>`}
+function tasksPanel(e,st){
+  const admin=isAdmin(e),all=Object.values(tasks).filter(t=>stageOf(t)===st);
+  const open=all.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.created||0)-(b.created||0));
+  const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
+  const have=new Set(all.map(t=>t.text.toLowerCase()));
+  const tpl=(orgOfEv(e)?.tasksTpl||[]).filter(x=>x.stage===st&&!have.has(x.text.toLowerCase()));
+  const ph={pre:'Ej. Confirmar el lugar',prod:'Ej. Montaje y prueba de sonido',post:'Ej. Devolver la consola'}[st];
+  const empty={pre:'Anota lo que hay que hacer antes del evento y ve marcándolo.',prod:'Lo que se hace el mismo día antes de empezar: montaje, sonido, recibir a la gente.',post:'Lo que queda después: limpieza, traslados, devolver lo prestado, rendir cuentas.'}[st];
+  return `<div class="panel"><h2>${STAGE_TASKS[st]}</h2>
     ${all.length?`<div class="muted small">${done.length} de ${all.length} listos</div><div class="prog"><i style="width:${Math.round(done.length/all.length*100)}%"></i></div>`:''}
-    ${admin?`<div class="addrow"><input id="newTask" placeholder="Ej. Comprar bocinas" enterkeyhint="done"><button class="pri" data-a="addTask">Agregar</button></div>
-    <div class="chips">${TODO_TPL.filter(x=>!have.has(x.toLowerCase())).slice(0,6).map(x=>`<button data-a="tplTask" data-v="${esc(x)}">+ ${esc(x)}</button>`).join('')}</div>`:''}
-    ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${admin?'Anota lo que hay que hacer antes del evento y ve marcándolo.':'No hay pendientes todavía.'}</p>`)}
-    ${done.length?`<details><summary>Completados (${done.length})</summary>${done.map(t=>taskRow(e,t)).join('')}</details>`:''}</div>`;
+    ${admin?`<div class="addrow"><input id="newTask-${st}" data-s="${st}" placeholder="${ph}" enterkeyhint="done"><button class="pri" data-a="addTask" data-s="${st}">Agregar</button></div>
+    ${tpl.length?`<div class="chips">${tpl.slice(0,8).map(x=>`<button data-a="tplTask" data-s="${st}" data-v="${esc(x.text)}">+ ${esc(x.text)}</button>`).join('')}${tpl.length>1?`<button data-a="tplAll" data-s="${st}">Cargar las ${tpl.length} típicas</button>`:''}</div>`:''}`:''}
+    ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${admin?empty:'No hay tareas todavía.'}</p>`)}
+    ${done.length?`<details><summary>Completadas (${done.length})</summary>${done.map(t=>taskRow(e,t)).join('')}</details>`:''}</div>`;
 }
+function viewPre(e){return stageHead(e,'pre')+meetingsPanel(e)+tasksPanel(e,'pre')}
+function viewProd(e,seg){
+  const r=isReader(e),dayN=Object.values(tasks).filter(t=>stageOf(t)==='prod'&&!t.done).length;
+  const segs=r?'':`<div class="seg" style="margin:4px 0 12px">${[['guion','Guion'],['needs','Necesidades'],['day','Tareas del día'+(dayN?` (${dayN})`:'')]].map(([k,l])=>`<button aria-pressed="${seg===k}" data-a="seg" data-v="${k}">${l}</button>`).join('')}</div>`;
+  return segs+(seg==='needs'?viewNeeds(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
+}
+function viewPost(e){return (isReader(e)?'':stageHead(e,'post')+tasksPanel(e,'post'))+viewLog(e)}
 const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
-async function addTask(text){text=text.trim();if(!text)return;const id=newId('events/'+cur+'/tasks');const t={text,done:false,assignee:'',due:'',notes:'',created:Date.now()};tasks[id]={id,...t};render();
+async function addTask(text,stage){text=text.trim();if(!text)return;const id=newId('events/'+cur+'/tasks');const t={text,stage:stage||'pre',done:false,assignee:'',due:'',notes:'',created:Date.now()};tasks[id]={id,...t};render();
   try{await setDoc(doc(db,tkPath(id)),t)}catch(e){console.error(e);delete tasks[id];setStatus('No se pudo agregar');render()}}
 function setTask(t,k,v){t[k]=v;queue(tkPath(t.id),{[k]:v})}
 function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(e),can=canTask(t);
   sheet(`<div class="sh"><span class="muted small">Pendiente</span><button class="pri" data-x="close">Listo</button></div>
   ${field('t.text','Qué hay que hacer',t.text,'text',!admin)}
+  <label for="f-t.stage">Etapa</label><select id="f-t.stage" data-f="t.stage" ${admin?'':'disabled'}>${STAGES.map(([k,l])=>`<option value="${k}" ${stageOf(t)===k?'selected':''}>${l}</option>`).join('')}</select>
   <label for="f-t.assignee">Encargado</label>${personSelect(e,'t.assignee',t.assignee,!admin)}
   ${field('t.due','Fecha límite',t.due,'date',!admin)}${field('t.notes','Notas',t.notes,'area',!can)}
-  ${admin?'<div class="acts"><button class="ghost" data-x="del">Borrar pendiente</button></div>':''}`);
+  ${admin?`<div class="acts"><button class="ghost" data-x="del">Borrar tarea</button>${isOrgAdmin(orgOfEv(e))?'<button data-x="typ">Guardar como típica</button>':''}</div>`:''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('t.'))return;const k=f.slice(2);if(k!=='notes'&&!admin)return;setTask(t,k,ev2.target.value);if(k==='assignee'&&ev2.target.value)addPerson(ev2.target.value,pname(e,ev2.target.value))};
   $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
   $('[data-x=close]').onclick=closeSheet;
   if(admin)$('[data-x=del]').onclick=async()=>{delete tasks[id];closeSheet();await deleteDoc(doc(db,tkPath(id))).catch(console.error)};
+  const typ=$('[data-x=typ]');if(typ)typ.onclick=()=>{const o=orgOfEv(e),st=stageOf(t),l=[...(o.tasksTpl||[])];
+    if(!l.some(x=>x.stage===st&&x.text.toLowerCase()===t.text.toLowerCase())){l.push({stage:st,text:t.text});o.tasksTpl=l;queue('orgs/'+o.id,{tasksTpl:l})}
+    typ.textContent='Guardada en la organización';typ.disabled=true};
 }
 async function newMeet(){const id=newId('events/'+cur+'/meetings');const m={title:'Reunión de planificación',date:'',time:'',duration:60,place:'',attendees:[],notes:'',created:Date.now()};meetings[id]={id,...m};
   editMeet(id);try{await setDoc(doc(db,mtPath(id)),m)}catch(e){console.error(e);setStatus('No se pudo crear la reunión')}}
@@ -624,7 +651,7 @@ async function newEvent(orgId){
     if(!o.name)return;
     const id=newId('events');
     const data={...o,orgId:orgId||'',venue:{},log:{shoutouts:[]},order:[],owner:user.uid,ownerEmail:myEmail,admins:[myEmail],members:[myEmail],team:[{email:myEmail,name:user.displayName||myEmail}],created:Date.now()};
-    events[id]={id,...data};cur=id;tab='schedule';location.hash=id;render();
+    events[id]={id,...data};cur=id;tab=null;prodSeg=null;location.hash=id;render();
     try{await setDoc(doc(db,'events',id),data)}catch(err){console.error(err);setStatus('No se pudo crear el evento');return}
     syncIndex(events[id]);
     subItems(id);
@@ -657,6 +684,15 @@ function openAdd(){
 }
 
 // Paste a list (one per line): Categoría | Nombre | minutos | materiales
+function viewOrgTasks(o,admin){const l=o.tasksTpl||[];
+  return `<div class="panel"><h2>Tareas típicas</h2><p class="muted small" style="margin:4px 0 0">Las tareas que se repiten en cada evento. En cualquier evento de la organización las cargas con un toque desde Pre, Producción o Post.</p></div>
+  ${STAGES.map(([st,lab])=>{const xs=l.map((x,i)=>({...x,i})).filter(x=>x.stage===st);
+    return `<div class="panel"><h3>${lab} <span class="muted small" style="font-weight:600">· ${STAGE_TASKS[st]}</span></h3>
+    ${xs.map(x=>`<div class="person" style="padding:6px 0"><div class="who">${esc(x.text)}</div>${admin?`<button class="ghost ib" data-a="otDel" data-i="${x.i}" aria-label="Quitar">×</button>`:''}</div>`).join('')||'<p class="muted small" style="margin:6px 0 0">Todavía no hay tareas típicas aquí.</p>'}
+    ${admin?`<div class="addrow"><input id="ot-${st}" data-ot="${st}" placeholder="Agregar tarea típica" enterkeyhint="done"><button data-a="otAdd" data-s="${st}">Agregar</button></div>`:''}</div>`}).join('')}`;
+}
+function otAdd(st){const o=orgs[curOrg],i=$('#ot-'+st),v=i?.value.trim();if(!o||!v)return;const l=[...(o.tasksTpl||[])];
+  if(!l.some(x=>x.stage===st&&x.text.toLowerCase()===v.toLowerCase())){l.push({stage:st,text:v});o.tasksTpl=l;queue('orgs/'+o.id,{tasksTpl:l})}render();setTimeout(()=>$('#ot-'+st)?.focus(),0)}
 function viewOrgActs(o,admin){
   const l=(o.custom||[]).map((x,i)=>({...x,i}));
   const cats=[...new Set(Object.keys(CATS).concat(l.map(x=>x.cat)))];
@@ -914,6 +950,8 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='tplEdit')tplEdit(+b.dataset.i);
   else if(a==='tplImp')importTemplates();
   else if(a==='tplExp')exportTemplates();
+  else if(a==='otAdd')otAdd(b.dataset.s);
+  else if(a==='otDel'){const o=orgs[curOrg];const l=[...(o.tasksTpl||[])];l.splice(+b.dataset.i,1);o.tasksTpl=l;queue('orgs/'+o.id,{tasksTpl:l});render()}
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
@@ -923,8 +961,11 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='add')openAdd();
   else if(a==='edit'){if(!e.target.closest('.grip'))editItem(b.dataset.id)}
   else if(a==='fillAll')fillAll();
-  else if(a==='addTask'){const i=$('#newTask');addTask(i.value);i.value=''}
-  else if(a==='tplTask')addTask(b.dataset.v);
+  else if(a==='addTask'){const i=$('#newTask-'+b.dataset.s);addTask(i.value,b.dataset.s);i.value=''}
+  else if(a==='tplTask')addTask(b.dataset.v,b.dataset.s);
+  else if(a==='tplAll'){const st=b.dataset.s,E=ev(),have=new Set(Object.values(tasks).filter(t=>stageOf(t)===st).map(t=>t.text.toLowerCase()));
+    for(const x of (orgOfEv(E)?.tasksTpl||[]).filter(x=>x.stage===st&&!have.has(x.text.toLowerCase())))await addTask(x.text,st)}
+  else if(a==='seg'){prodSeg=b.dataset.v;render()}
   else if(a==='editTask')editTask(b.dataset.id);
   else if(a==='newMeet')newMeet();
   else if(a==='editMeet'){if(!e.target.closest('a'))editMeet(b.dataset.id)}
@@ -943,7 +984,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
-$('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.id==='newTask'){e.preventDefault();addTask(e.target.value);e.target.value=''}});
+$('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.dataset.ot){e.preventDefault();otAdd(e.target.dataset.ot)}if(e.key==='Enter'&&e.target.id.startsWith('newTask-')){e.preventDefault();addTask(e.target.value,e.target.dataset.s);e.target.value=''}});
 $('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){const o=orgs[curOrg];o.name=e.target.value;queue('orgs/'+curOrg,{name:o.name});if(o.code)queue('codes/'+o.code,{name:o.name});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
   if(s.dataset.task){const t=tasks[s.dataset.task];if(!t||!canTask(t))return;t.done=s.checked;queue(tkPath(t.id),{done:t.done,doneBy:t.done?myEmail:'',doneAt:t.done?Date.now():0});render();return}
@@ -954,7 +995,7 @@ $('#app').addEventListener('change',e=>{const s=e.target;
 $('#app').addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&!document.activeElement.matches('#app input,#app textarea'))render()},0));
 
 /* ---------- live data ---------- */
-function openEvent(id){curOrg=null;cur=id;tab=null;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
+function openEvent(id){curOrg=null;cur=id;tab=null;prodSeg=null;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
 function subItems(id,force){
   if(itemsFor===id&&!force)return;stopEvent();itemsFor=id;
   unsubCur=onSnapshot(doc(db,'events',id),d=>{curLoaded=true;curEv=d.exists()?overlay(evPath(id),{id,...d.data()}):null;
