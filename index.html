@@ -183,15 +183,8 @@ const MAX_ADMINS=2;
 const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
 
 const CATS={'Drama':'#d9468f','Alabanza':'#7c4dff','Historia bíblica':'#2f6fe0','Juegos':'#1d9a5b','Manualidades':'#e08a00','Versículo':'#0f9bb0','Logística':'#6b7280'};
-const BASE=[
-['Drama','Silla del pecado',10,'Silla, carteles con pecados, vestuario'],['Drama','Sketch corto',10,'Vestuario básico'],['Drama','Mimo',8,'Maquillaje blanco, guantes, pista'],['Drama','Títeres',12,'Títeres, teatrino, guion'],
-['Alabanza','Cantos con mímica',15,'Pistas, micrófonos'],['Alabanza','Canto de bienvenida',5,'Pista'],
-['Historia bíblica','Narración con imágenes',15,'Láminas o proyector'],['Historia bíblica','Historia con disfraces',15,'Disfraces'],
-['Juegos','Carrera de relevos',15,'Conos, pañuelos'],['Juegos','Rally bíblico',20,'Pistas impresas, premios'],['Juegos','Globos con preguntas',10,'Globos, papelitos'],
-['Manualidades','Manualidad con papel',20,'Papel de colores, tijeras, pegamento'],['Manualidades','Colorear',15,'Hojas impresas, crayolas'],
-['Versículo','Memorizar versículo con dinámica',10,'Cartel del versículo'],
-['Logística','Bienvenida y registro',15,'Lista, gafetes, plumones'],['Logística','Oración',5,''],['Logística','Merienda',15,'Refrigerio, vasos, servilletas'],['Logística','Anuncios',5,''],['Logística','Despedida',5,'']
-].map(([cat,name,duration,materials])=>({cat,name,duration,materials}));
+// No built-in activities: each organization only sees the templates its own team creates.
+const BASE=[];
 const DETAILQ=[
 {k:'materials',q:'¿Qué materiales se van a usar?',ph:'Sepáralos con comas: silla, carteles, vestuario',t:'area'},
 {k:'duration',q:'¿Cuánto dura?',ph:'Minutos',t:'num',unit:'minutos'},
@@ -346,7 +339,8 @@ function viewOrg(){
   const evs=[...(o.events||[])].sort((a,b)=>(a.date||'9999').localeCompare(b.date||'9999'));
   const up=evs.filter(x=>!x.date||x.date>=today()),past=evs.filter(x=>x.date&&x.date<today()).reverse();
   let body;
-  if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
+  if(t==='acts')body=viewOrgActs(o,admin);
+  else if(t==='events')body=evs.length?`${up.length?`<div class="evlist">${up.map(e=>evRow(e,'')).join('')}</div>`:''}
     ${past.length?`<h2 style="margin:22px 0 8px;font-size:18px">Pasados</h2><div class="evlist">${past.map(e=>evRow(e,'')).join('')}</div>`:''}`
     :`<div class="empty"><h2>${admin?'Primer evento':'Todavía no hay eventos'}</h2><p class="muted">${admin?'Toca + para crear un evento de esta organización.':'Un administrador los está preparando.'}</p>${admin?'<button class="pri" data-a="newEv">Crear evento</button>':''}</div>`;
   else{const team=[...(o.team||[])].sort((a,b)=>((o.admins||[]).includes(b.email)-(o.admins||[]).includes(a.email))||(a.name||'').localeCompare(b.name||''));
@@ -366,8 +360,8 @@ function viewOrg(){
     <p class="muted small">Cuando entre con ese Gmail, verá esta organización.</p></div>
     ${admin?`<div class="panel"><h2>Nombre</h2>${field('org.name','Nombre de la organización',o.name,'text',false)}</div>`:''}`}
   return topBar(o.name||'Organización',admin?'Administras':'Miembro',true)+`<main class="page">${body}</main>
-  ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}
-  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
+  ${t==='events'&&admin?`<button class="pri fab" data-a="newEv" aria-label="Nuevo evento">+</button>`:''}${t==='acts'&&admin?`<button class="pri fab" data-a="tplNew" aria-label="Nueva actividad">+</button>`:''}
+  <nav class="nav" aria-label="Secciones"><div class="in">${[['events','Eventos','list'],['members','Miembros','team'],['acts','Actividades','tasks']].map(([k,l,i])=>`<button data-a="orgTab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
 function viewEvent(){
@@ -379,12 +373,29 @@ function viewEvent(){
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
 }
 
+/* ---------- participantes de una actividad ---------- */
+function crewLabel(it){const c=(it.crew||[]).length,n=Number(it.people)||0;if(!n&&!c)return'';if(!n)return ppl(c);return c?`${c}/${n} personas`:ppl(n)}
+function crewBlock(e,it,can){const c=it.crew||[],n=Number(it.people)||0,falt=n-c.length;
+  const avail=assignable(e).filter(p=>!c.some(x=>x.email===p.email)&&p.email!==it.assignee);
+  return `<label>Participantes${n?` <span class="muted small">(${c.length} de ${n}${falt>0?` · faltan ${falt}`:''})</span>`:''}</label>
+  ${c.map((p,i)=>`<div class="person" style="padding:6px 0"><div class="who"><b>${esc(p.name)}</b>${p.email?`<div class="em">${esc(p.email)}</div>`:'<div class="em">Sin cuenta en la app</div>'}</div>${can?`<button class="ghost ib" data-crm="${i}" aria-label="Quitar">×</button>`:''}</div>`).join('')||'<p class="muted small" style="margin:0">Todavía nadie anotado.</p>'}
+  ${can?`${avail.length?`<div class="chips">${avail.slice(0,12).map(p=>`<button data-cadd="${esc(p.email)}">+ ${esc(p.name||p.email)}</button>`).join('')}</div>`:''}
+  <div class="addrow"><input id="crn" placeholder="Nombre (si no usa la app)" enterkeyhint="done"><button data-cname="1">Agregar</button></div>`:''}`}
+function bindCrew(e,it){const box=$('#crewbox');if(!box)return;const save=c=>{setIt(it,'crew',c);if(items[it.id])items[it.id].crew=c;box.innerHTML=crewBlock(e,it,true)};
+  box.onclick=ev2=>{const t=ev2.target.closest('button');if(!t)return;const c=[...(it.crew||[])];
+    if(t.dataset.crm!==undefined){c.splice(+t.dataset.crm,1);save(c)}
+    else if(t.dataset.cadd){const p=assignable(e).find(x=>x.email===t.dataset.cadd);if(p){c.push({name:p.name||p.email.split('@')[0],email:p.email});save(c)}}
+    else if(t.dataset.cname){const i=$('#crn'),v=i.value.trim();if(!v)return;
+      const m=assignable(e).find(x=>(x.name||'').toLowerCase()===v.toLowerCase()||x.email===low(v));
+      if(m&&c.some(x=>x.email===m.email))return;c.push(m?{name:m.name||v,email:m.email}:{name:v});save(c)}};
+  box.onkeydown=ev2=>{if(ev2.key==='Enter'&&ev2.target.id==='crn'){ev2.preventDefault();box.querySelector('[data-cname]').click()}};
+}
 function card(e,it,drag){
-  const m=missing(it),own=it.assignee===myEmail,ms=mats(it);
-  return `<div class="card${own?' mine':''}" tabindex="0" data-a="edit" data-id="${esc(it.id)}"><div>
-    <div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span>${it.duration?`<span class="dur">· ${esc(it.duration)} min</span>`:''}${own?'<span class="tu">Tú</span>':''}<span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'}">${esc(it.cat||'Otra')}</span></div>
+  const m=missing(it),own=it.assignee===myEmail,ms=mats(it),inCrew=!own&&(it.crew||[]).some(p=>p.email&&p.email===myEmail);
+  return `<div class="card${own||inCrew?' mine':''}" tabindex="0" data-a="edit" data-id="${esc(it.id)}"><div>
+    <div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span>${it.duration?`<span class="dur">· ${esc(it.duration)} min</span>`:''}${own?'<span class="tu">Tú</span>':''}${inCrew?'<span class="tu">Participas</span>':''}<span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'}">${esc(it.cat||'Otra')}</span></div>
     <h3>${esc(it.name)}</h3>
-    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
+    <div class="meta">${esc([pname(e,it.assignee)||'Sin encargado',crewLabel(it),!isReader(e)&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</div>
     ${ms.length?`<div class="meta">${esc(ms.join(', '))}</div>`:''}
     ${m.length&&!isReader(e)?`<span class="miss">Falta: ${esc(m.map(k=>LBL[k]).join(', '))}</span>`:''}</div>
     ${drag?`<div class="grip" aria-label="Arrastrar para mover">${ic('grip',1)}</div>`:'<div style="width:8px"></div>'}</div>`;
@@ -496,6 +507,7 @@ function viewNeeds(e){
       <button class="readyb" data-a="ready" data-id="${esc(it.id)}" aria-pressed="${!!it.ready}" ${can?'':'disabled'}>${it.ready?'✓ Listo':'Marcar listo'}</button></div>
       <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),it.duration&&it.duration+' min'].filter(Boolean).join(' · '))}</div>
       ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-chk="${esc(it.id)}" data-m="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Sin materiales anotados</div>'}
+      ${(it.crew||[]).length?`<div class="small" style="margin-top:6px"><b>Participan:</b> ${esc(it.crew.map(p=>p.name).join(', '))}${Number(it.people)>it.crew.length?` <span class="late">· faltan ${Number(it.people)-it.crew.length}</span>`:''}</div>`:''}
       ${it.notes?`<div class="small muted" style="margin-top:6px">Nota: ${esc(it.notes)}</div>`:''}</section>`}).join('')
   :'<div class="empty"><p class="muted">Todavía no hay actividades.</p></div>'}`;
 }
@@ -626,21 +638,76 @@ function allTemplates(){return BASE.concat(myCustom().map(c=>({...c,custom:1})))
 function openAdd(){
   const draw=(q='')=>{const ql=q.toLowerCase(),all=allTemplates(),t=all.map((x,ix)=>({...x,ix})).filter(x=>!ql||(x.name+' '+x.cat).toLowerCase().includes(ql));
     const cats=[...new Set(Object.keys(CATS).concat(t.map(x=>x.cat)))].filter(c=>t.some(x=>x.cat===c));
+    if(!all.length){$('#tplbox').innerHTML=`<div class="empty" style="margin-top:14px"><h3>Todavía no hay plantillas</h3><p class="muted small">Crea una actividad y quedará guardada para todo el equipo de esta organización. Solo la ve tu organización.</p></div>`;return}
     $('#tplbox').innerHTML=cats.map(c=>`<div class="cat"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)}</h3><div class="tpl">${t.filter(x=>x.cat===c).map(x=>
       `<button data-t="${x.ix}">${esc(x.name)}${x.custom?`<span class="x" data-del="${x.ix}" aria-label="Quitar de mis plantillas">×</span>`:''}</button>`).join('')}</div></div>`).join('')||'<p class="muted">No hay coincidencias. Créala como nueva.</p>';
   };
   sheet(`<div class="sh"><h2>Agregar actividad</h2><button class="ghost" data-x="close">Cerrar</button></div>
-  <div class="search"><input id="tq" placeholder="Buscar… ej. silla, juego, merienda"></div>
-  <button class="pri" style="width:100%;margin-top:8px" data-x="new">+ Crear actividad nueva</button><div id="tplbox"></div>`);
+  <div class="search"><input id="tq" placeholder="Buscar en tus plantillas"></div>
+  <button class="pri" style="width:100%;margin-top:8px" data-x="new">+ Crear actividad nueva</button><div id="tplbox"></div>
+  <button class="ghost small" style="width:100%;margin-top:10px" data-imp="1">Importar plantillas desde una lista</button>`);
+  $('#layer').querySelectorAll('[data-imp]').forEach(b=>b.onclick=importTemplates);
   draw();
   $('#tq').oninput=e=>draw(e.target.value);
   $('[data-x=close]').onclick=closeSheet;
   $('[data-x=new]').onclick=()=>createCustom($('#tq').value.trim());
-  $('#tplbox').onclick=e=>{const all=allTemplates(),d=e.target.closest('[data-del]');
+  $('#tplbox').onclick=e=>{if(e.target.closest('[data-imp]')){importTemplates();return}const all=allTemplates(),d=e.target.closest('[data-del]');
     if(d){e.stopPropagation();const x=all[+d.dataset.del];setCustom(myCustom().filter(c=>!(c.name===x.name&&c.cat===x.cat)));draw($('#tq').value);return}
     const b=e.target.closest('[data-t]');if(b)addItem(all[+b.dataset.t])};
 }
 
+// Paste a list (one per line): Categoría | Nombre | minutos | materiales
+function viewOrgActs(o,admin){
+  const l=(o.custom||[]).map((x,i)=>({...x,i}));
+  const cats=[...new Set(Object.keys(CATS).concat(l.map(x=>x.cat)))];
+  return `<div class="panel"><h2>Actividades</h2><p class="muted small" style="margin:4px 0 0">Plantillas de esta organización: aparecen al armar el programa de cualquier evento. Solo las ve tu organización.</p>
+  <div class="mbtns" style="margin-top:10px">${admin?'<button data-a="tplImp">Importar lista</button>':''}${l.length?'<button data-a="tplExp">Exportar lista</button>':''}</div></div>
+  ${l.length?cats.map(c=>{const xs=l.filter(x=>x.cat===c);return `<div class="panel"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)} <span class="muted small" style="font-weight:600">· ${xs.length}</span></h3>
+    ${xs.length?xs.map(x=>`<div class="task" ${admin?`data-a="tplEdit" data-i="${x.i}" style="cursor:pointer"`:''}><div class="tx"><b>${esc(x.name)}</b><div class="meta">${esc([x.duration&&x.duration+' min',x.materials].filter(Boolean).join(' · ')||'Sin detalles')}</div></div>${admin?'<span class="muted">›</span>':''}</div>`).join('')
+    :'<p class="muted small" style="margin:6px 0 0">Sin actividades en esta categoría.</p>'}</div>`}).join('')
+  :`<div class="empty"><h2>Sin actividades todavía</h2><p class="muted">${admin?'Toca + para crear una, o importa una lista. También se guardan solas cuando creas una actividad nueva dentro de un evento.':'Los administradores las agregan aquí.'}</p></div>`}`;
+}
+function tplEdit(i){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const isNew=i<0;const x=isNew?{cat:'',name:'',duration:'',materials:''}:{...(o.custom||[])[i]};
+  const catOpts=[...new Set(Object.keys(CATS).concat((o.custom||[]).map(c=>c.cat)))];
+  sheet(`<div class="sh"><h2>${isNew?'Nueva actividad':'Editar actividad'}</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <label for="te-n">Nombre</label><input id="te-n" value="${esc(x.name)}" placeholder="Ej. Drama del hijo pródigo">
+  <label for="te-c">Categoría</label><input id="te-c" list="te-cl" value="${esc(x.cat)}" placeholder="Elige o escribe una nueva"><datalist id="te-cl">${catOpts.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
+  <div class="two"><div><label for="te-d">Duración (min)</label><input id="te-d" type="number" inputmode="numeric" min="0" value="${esc(x.duration)}"></div><div></div></div>
+  <label for="te-m">Materiales (separados por comas)</label><textarea id="te-m">${esc(x.materials)}</textarea>
+  <div class="err" id="te-err"></div>
+  <div class="acts">${isNew?'<span></span>':'<button class="ghost" data-x="del" style="color:#c2410c">Borrar</button>'}<div class="r"><button class="pri" data-x="save">Guardar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=save]').onclick=()=>{const n=$('#te-n').value.trim(),c=$('#te-c').value.trim(),d=$('#te-d').value.trim();
+    if(!n||!c){$('#te-err').textContent='Pon nombre y categoría.';return}
+    const l=[...(o.custom||[])],v={name:n,cat:c,duration:d===''?'':Number(d),materials:$('#te-m').value.trim()};
+    if(l.some((y,j)=>j!==i&&y.name.toLowerCase()===n.toLowerCase()&&y.cat.toLowerCase()===c.toLowerCase())){$('#te-err').textContent='Ya existe una actividad con ese nombre en esa categoría.';return}
+    if(isNew)l.push(v);else l[i]=v;setCustom(l);closeSheet()};
+  if(!isNew){let arm=false;$('[data-x=del]').onclick=()=>{if(!arm){arm=true;$('[data-x=del]').textContent='Toca otra vez para borrar';return}const l=[...(o.custom||[])];l.splice(i,1);setCustom(l);closeSheet()}}
+}
+// Same format as import, so the list can be pasted into another organization.
+function exportTemplates(){const o=orgs[curOrg];if(!o)return;
+  const txt=(o.custom||[]).slice().sort((a,b)=>a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name)).map(x=>[x.cat,x.name,x.duration??'',x.materials||''].join(' | ').replace(/\s*\|\s*$/,'').replace(/\s*\|\s*$/,'')).join('\n');
+  sheet(`<div class="sh"><h2>Exportar actividades</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:6px 0 0">${(o.custom||[]).length} actividades de ${esc(o.name)}. Puedes pegar esta lista en "Importar lista" de otra organización o guardarla como respaldo.</p>
+  <textarea id="expt" readonly style="min-height:240px;font-size:14px">${esc(txt)}</textarea>
+  <div class="acts"><span></span><div class="r">${navigator.share?'<button data-x="share">Compartir</button>':''}<button class="pri" data-x="copy">Copiar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=copy]').onclick=async e=>{try{await navigator.clipboard.writeText(txt);e.target.textContent='Copiado'}catch(_){const t=$('#expt');t.focus();t.select();e.target.textContent='Selecciona y copia'}};
+  if(navigator.share)$('[data-x=share]').onclick=()=>navigator.share({title:'Actividades de '+o.name,text:txt}).catch(()=>{});
+}
+function importTemplates(){
+  sheet(`<div class="sh"><h2>Importar plantillas</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:6px 0 0">Una actividad por línea: <b>Categoría | Nombre | minutos | materiales</b>. Los minutos y materiales son opcionales. Solo las verá esta organización.</p>
+  <textarea id="impt" style="min-height:220px;font-size:15px" placeholder="Drama | Mi drama | 10 | silla, carteles"></textarea>
+  <div class="err" id="imperr"></div><div class="acts"><span></span><div class="r"><button class="pri" data-x="go">Importar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=go]').onclick=()=>{const cur0=myCustom(),out=[...cur0];let n=0;
+    $('#impt').value.split('\n').map(l=>l.trim()).filter(Boolean).forEach(l=>{const [cat,name,dur,...m]=l.split('|').map(x=>x.trim());
+      if(!cat||!name)return;if(out.some(c=>c.name.toLowerCase()===name.toLowerCase()&&c.cat.toLowerCase()===cat.toLowerCase()))return;
+      out.push({cat,name,duration:dur&&!isNaN(+dur)?+dur:'',materials:m.join('|')});n++});
+    if(!n){$('#imperr').textContent='No encontré líneas nuevas con el formato Categoría | Nombre.';return}
+    setCustom(out);closeSheet();setStatus(n+(n===1?' plantilla importada':' plantillas importadas'));if(cur)openAdd()};
+}
 function createCustom(name){
   const o={name,cat:''};
   wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[
@@ -672,8 +739,9 @@ function editItem(id){
   if(!can){const ms=mats(it);
     sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="ghost" data-x="close">Cerrar</button></div>
     <div class="q">${esc(it.name)}</div>
-    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
+    <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',crewLabel(it),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
     ${ms.length?`<h3>Materiales</h3><ul style="margin:6px 0 12px;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
+    ${(it.crew||[]).length||it.people?`<div style="margin-bottom:10px">${crewBlock(e,it,false)}</div>`:''}
     ${it.notes?`<h3>Notas</h3><p style="margin:6px 0">${esc(it.notes)}</p>`:''}`);
     $('[data-x=close]').onclick=closeSheet;return}
   sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="pri" data-x="close">Listo</button></div>
@@ -681,15 +749,16 @@ function editItem(id){
   ${field('i.name','Actividad',it.name,'text',roAll)}<label for="f-i.assignee">Encargado</label>${personSelect(e,'i.assignee',it.assignee,roAll)}
   ${field('i.materials','Materiales (separados por comas)',it.materials,'area',roDet)}
   <div class="two"><div>${field('i.duration','Duración (min)',it.duration,'number',roDet,'inputmode="numeric" min="0"')}</div><div>${field('i.cost','Costo ($)',it.cost,'number',roDet,'inputmode="decimal" min="0" step="0.01"')}</div></div>
-  ${field('i.people','Personas necesarias',it.people,'number',roDet,'inputmode="numeric" min="0"')}${field('i.notes','Notas',it.notes,'area',roDet)}
+  ${field('i.people','Personas necesarias',it.people,'number',roDet,'inputmode="numeric" min="0"')}<div id="crewbox">${crewBlock(e,it,can)}</div>${field('i.notes','Notas',it.notes,'area',roDet)}
   ${admin?'<div class="acts"><button class="ghost" data-x="del">Quitar del programa</button><button data-x="dup">Duplicar</button></div>':''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('i.'))return;let v=ev2.target.value;if(ev2.target.type==='number'&&v!=='')v=Number(v);
-    const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v))};
-  $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+    const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v));if(k==='people'){const b=$('#crewbox');if(b)b.innerHTML=crewBlock(e,it,true)}};
+  $('#layer').oninput=ev2=>{if(ev2.target.id!=='crn')onCh(ev2)};$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+  bindCrew(e,it);
   $('[data-x=close]').onclick=closeSheet;
   if(admin){
     $('[data-x=del]').onclick=async()=>{delete items[id];deleteDoc(doc(db,'events',e.id,'costs',id)).catch(()=>{});setEv('order',(e.order||[]).filter(x=>x!==id));closeSheet();await deleteDoc(doc(db,'events',e.id,'items',id)).catch(console.error)};
-    $('[data-x=dup]').onclick=async()=>{const nid=newId('events/'+e.id+'/items');const {id:_,cost:cst,start:_s,ix:_i,...rest}=it;const c={...rest,checks:[],ready:false,created:Date.now()};items[nid]={id:nid,...c};
+    $('[data-x=dup]').onclick=async()=>{const nid=newId('events/'+e.id+'/items');const {id:_,cost:cst,start:_s,ix:_i,...rest}=it;const c={...rest,checks:[],ready:false,crew:[],created:Date.now()};items[nid]={id:nid,...c};
       if(!blank(cst)){costs[nid]={cost:cst};setDoc(doc(db,'events',e.id,'costs',nid),{cost:cst}).catch(console.error)}
       const ord=[...(e.order||[])];ord.splice(ord.indexOf(id)+1,0,nid);closeSheet();await setDoc(doc(db,'events',e.id,'items',nid),c).catch(console.error);setEv('order',ord)};
   }
@@ -841,6 +910,10 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='orgAdmin'){orgSetAdmin(b.dataset.em,true);render()}
   else if(a==='orgUnadmin'){orgSetAdmin(b.dataset.em,false);render()}
   else if(a==='orgEditP')orgEditPerson(b.dataset.em);
+  else if(a==='tplNew')tplEdit(-1);
+  else if(a==='tplEdit')tplEdit(+b.dataset.i);
+  else if(a==='tplImp')importTemplates();
+  else if(a==='tplExp')exportTemplates();
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
