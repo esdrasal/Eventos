@@ -643,7 +643,7 @@ function viewOrgActs(o,admin){
   const l=(o.custom||[]).map((x,i)=>({...x,i}));
   const cats=[...new Set(Object.keys(CATS).concat(l.map(x=>x.cat)))];
   return `<div class="panel"><h2>Actividades</h2><p class="muted small" style="margin:4px 0 0">Plantillas de esta organización: aparecen al armar el programa de cualquier evento. Solo las ve tu organización.</p>
-  ${admin?`<div class="mbtns" style="margin-top:10px"><button data-a="tplImp">Importar lista</button></div>`:''}</div>
+  <div class="mbtns" style="margin-top:10px">${admin?'<button data-a="tplImp">Importar lista</button>':''}${l.length?'<button data-a="tplExp">Exportar lista</button>':''}</div></div>
   ${l.length?cats.map(c=>{const xs=l.filter(x=>x.cat===c);return `<div class="panel"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)} <span class="muted small" style="font-weight:600">· ${xs.length}</span></h3>
     ${xs.length?xs.map(x=>`<div class="task" ${admin?`data-a="tplEdit" data-i="${x.i}" style="cursor:pointer"`:''}><div class="tx"><b>${esc(x.name)}</b><div class="meta">${esc([x.duration&&x.duration+' min',x.materials].filter(Boolean).join(' · ')||'Sin detalles')}</div></div>${admin?'<span class="muted">›</span>':''}</div>`).join('')
     :'<p class="muted small" style="margin:6px 0 0">Sin actividades en esta categoría.</p>'}</div>`}).join('')
@@ -665,6 +665,17 @@ function tplEdit(i){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const isNe
     if(l.some((y,j)=>j!==i&&y.name.toLowerCase()===n.toLowerCase()&&y.cat.toLowerCase()===c.toLowerCase())){$('#te-err').textContent='Ya existe una actividad con ese nombre en esa categoría.';return}
     if(isNew)l.push(v);else l[i]=v;setCustom(l);closeSheet()};
   if(!isNew){let arm=false;$('[data-x=del]').onclick=()=>{if(!arm){arm=true;$('[data-x=del]').textContent='Toca otra vez para borrar';return}const l=[...(o.custom||[])];l.splice(i,1);setCustom(l);closeSheet()}}
+}
+// Same format as import, so the list can be pasted into another organization.
+function exportTemplates(){const o=orgs[curOrg];if(!o)return;
+  const txt=(o.custom||[]).slice().sort((a,b)=>a.cat.localeCompare(b.cat)||a.name.localeCompare(b.name)).map(x=>[x.cat,x.name,x.duration??'',x.materials||''].join(' | ').replace(/\s*\|\s*$/,'').replace(/\s*\|\s*$/,'')).join('\n');
+  sheet(`<div class="sh"><h2>Exportar actividades</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:6px 0 0">${(o.custom||[]).length} actividades de ${esc(o.name)}. Puedes pegar esta lista en "Importar lista" de otra organización o guardarla como respaldo.</p>
+  <textarea id="expt" readonly style="min-height:240px;font-size:14px">${esc(txt)}</textarea>
+  <div class="acts"><span></span><div class="r">${navigator.share?'<button data-x="share">Compartir</button>':''}<button class="pri" data-x="copy">Copiar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=copy]').onclick=async e=>{try{await navigator.clipboard.writeText(txt);e.target.textContent='Copiado'}catch(_){const t=$('#expt');t.focus();t.select();e.target.textContent='Selecciona y copia'}};
+  if(navigator.share)$('[data-x=share]').onclick=()=>navigator.share({title:'Actividades de '+o.name,text:txt}).catch(()=>{});
 }
 function importTemplates(){
   sheet(`<div class="sh"><h2>Importar plantillas</h2><button class="ghost" data-x="close">Cerrar</button></div>
@@ -882,6 +893,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='tplNew')tplEdit(-1);
   else if(a==='tplEdit')tplEdit(+b.dataset.i);
   else if(a==='tplImp')importTemplates();
+  else if(a==='tplExp')exportTemplates();
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
