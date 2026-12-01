@@ -625,9 +625,9 @@ function viewLive(e){
     ${left!=null?`<div class="clock${left<0?' over':''}" data-live="left">${mmss(left)}</div><div class="who small" data-live="lefttxt">${left<0?'pasado del tiempo':'quedan de '+it.duration+' min'}</div>`:'<p class="who small">Sin duración anotada</p>'}
     ${it.assignee===myEmail||crew.length&&(it.crew||[]).some(p=>p.email===myEmail)?'<div class="me">Te toca a ti</div>':''}
     ${late!=null&&Math.abs(late)>=3&&can?`<div class="small" style="margin-top:8px;font-weight:800;color:${late>0?'var(--warn)':'var(--minec)'}">Empezó ${minsTxt(Math.abs(late))} ${late>0?'tarde':'antes'} del horario</div>`:''}</div>
+    ${can?`<div class="ctl"><button data-a="livePrev" ${ix?'':'disabled'} aria-label="Anterior">‹</button><button class="pri" data-a="liveNext">${nx?'Siguiente: '+esc(nx.name):'Terminar el programa'}</button></div>`:''}
     ${nx?`<div class="next"><div class="k">Sigue · ${left!=null&&left<=0?'ya':'en '+esc(eta[0])}</div><h3>${esc(nx.name)}</h3><div class="who small">${esc([pname(e,nx.assignee)||'Sin encargado',nx.materials].filter(Boolean).join(' · '))}</div>${nx.assignee===myEmail?'<div class="me">Prepárate, sigues tú</div>':''}</div>`:'<div class="next"><div class="k">Es la última actividad</div></div>'}
     ${canNote(e)?(()=>{const tg=noteFor&&items[noteFor]?list.find(x=>x.id===noteFor):it;return tg?notesBox(e,tg,tg.id!==it.id):''})():''}
-    ${can?`<div class="ctl"><button data-a="livePrev" ${ix?'':'disabled'} aria-label="Anterior">‹</button><button class="pri" data-a="liveNext">${nx?'Siguiente: '+esc(nx.name):'Terminar el programa'}</button></div>`:''}
     <div class="later">${list.map((x,k)=>k<ix?row(x,'x'):k===ix?`<div class="cur"${at(x)}><b>${esc(x.name)}${nc(x)}</b><span>Ahora</span></div>`:row(x,k===ix+1&&left!=null&&left<=0?'ya':'en '+eta[k-ix-1])).join('')}</div></div>`;
 }
 /* ---------- apuntes en vivo ---------- */
