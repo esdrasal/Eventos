@@ -140,6 +140,12 @@ service cloud.firestore {
         allow read: if signedIn() && seesMoney();
         allow write: if signedIn() && evAdmin();
       }
+      // Notes taken during the live view: whole team, not readers.
+      match /livenotes/{noteId} {
+        allow read: if signedIn() && seesMoney();
+        allow create: if signedIn() && seesMoney() && request.resource.data.by == me();
+        allow delete: if signedIn() && (resource.data.by == me() || evAdmin());
+      }
       match /private/{docId} {
         allow read: if signedIn() && seesMoney();
         allow write: if signedIn() && evAdmin();

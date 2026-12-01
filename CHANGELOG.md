@@ -11,7 +11,8 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 
 ## Beta (sin publicar)
 - En vivo: pantalla para el día del evento con la actividad actual, cuánto tiempo le queda, quién sigue y el resto del programa. Coordinadores y coordinador de piso pasan a la siguiente; todos lo ven al instante. Avisa "Te toca a ti" y "Prepárate, sigues tú". La pantalla no se apaga mientras está abierta.
-- Reglas: el coordinador de piso puede mover el programa en vivo (campo `live`).
+- Apuntes en vivo: el equipo anota algo en el momento y queda ligado a la actividad (⭐ Destacado, ⚠️ Mejorar o 📝 Nota, opcional). Se puede anotar sobre una actividad anterior tocándola en la lista. En Agradecer se ven agrupados y los coordinadores pasan los ⭐ a shoutouts y los ⚠️ a "¿Qué mejorar?" con un toque. Los lectores no los ven.
+- Reglas: el coordinador de piso puede mover el programa en vivo (campo `live`); subcolección `livenotes` para los apuntes.
 
 ## v1.4.0 (1 dic 2026)
 - Funciona sin señal: los datos se guardan en el teléfono y se sincronizan al volver la conexión. Aviso de "Sin señal" y "Todo sincronizado". La app abre sin internet.
