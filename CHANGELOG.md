@@ -10,7 +10,8 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- En vivo: pantalla para el día del evento con la actividad actual, cuánto tiempo le queda, quién sigue y el resto del programa. Coordinadores y coordinador de piso pasan a la siguiente; todos lo ven al instante. Avisa "Te toca a ti" y "Prepárate, sigues tú". La pantalla no se apaga mientras está abierta.
+- Reglas: el coordinador de piso puede mover el programa en vivo (campo `live`).
 
 ## v1.4.0 (1 dic 2026)
 - Funciona sin señal: los datos se guardan en el teléfono y se sincronizan al volver la conexión. Aviso de "Sin señal" y "Todo sincronizado". La app abre sin internet.

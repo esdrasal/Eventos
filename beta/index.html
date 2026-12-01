@@ -144,6 +144,24 @@ details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
 @keyframes up{from{transform:translateY(40px);opacity:0}}
 @media(prefers-reduced-motion:reduce){.sheet{animation:none}}
 .sh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.live{text-align:center;padding:4px 0 8px}
+.live .now{background:var(--card);border:2px solid var(--acc);border-radius:22px;padding:18px 16px 16px;margin:6px 0 12px;box-shadow:0 6px 0 color-mix(in srgb,var(--acc) 25%,transparent)}
+.live .lbl{font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--acc)}
+.live .lbl i{display:inline-block;width:9px;height:9px;border-radius:50%;background:#e5383b;margin-right:6px;vertical-align:1px;animation:pulse 1.4s infinite}
+@keyframes pulse{50%{opacity:.25}}
+.live h1{margin:6px 0 4px;font-size:clamp(28px,8vw,44px)}
+.live .clock{font-family:var(--disp);font-size:clamp(54px,18vw,92px);font-weight:800;line-height:1;margin:10px 0 2px;font-variant-numeric:tabular-nums}
+.live .clock.over{color:#e5383b}
+.live .who{color:var(--soft);font-weight:700}
+.live .me{display:inline-block;background:var(--mine);color:var(--minec);border-radius:99px;padding:2px 12px;font-weight:800;margin-top:8px}
+.live .next{background:var(--card);border:1.5px solid var(--line);border-radius:16px;padding:12px 14px;text-align:left;margin-bottom:10px}
+.live .next .k{font-size:12.5px;font-weight:800;color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
+.live .ctl{display:grid;grid-template-columns:auto 1fr;gap:8px;margin:4px 0 12px}.live .ctl .pri{min-height:58px;font-size:19px}.live .ctl button:first-child{min-width:58px;font-size:26px}
+.live .later{text-align:left}.live .later div{display:flex;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:15px}.live .later b{flex:1;font-weight:700}.live .later span{color:var(--soft);white-space:nowrap}
+.live .done-i{opacity:.55;text-decoration:line-through}
+.livebar{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:color-mix(in srgb,#e5383b 12%,var(--card));border:0;border-radius:14px;padding:10px 12px;margin:0 0 10px;font-weight:800;font-size:14.5px}
+.livebar i{width:9px;height:9px;border-radius:50%;background:#e5383b;animation:pulse 1.4s infinite;flex:none}.livebar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.livebar b{color:#e5383b;white-space:nowrap}
+.golive{width:100%;margin:0 0 12px;border-color:#e5383b;color:#e5383b}
 .bar{height:6px;background:var(--line);border-radius:9px;overflow:hidden;margin:8px 0 16px}.bar i{display:block;height:100%;background:var(--acc)}
 .q{font-family:var(--disp);font-size:clamp(23px,6vw,30px);line-height:1.12;margin:4px 0 8px}
 .acts{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:18px}
@@ -304,7 +322,7 @@ function tabsFor(e){const r=myRole(e);
 function stageByDate(e){if(!e.date)return'pre';const d=today();return d<e.date?'pre':d===e.date?'prod':'post'}
 function curTab(e){const t=tabsFor(e);if(t.some(x=>x[0]===tab))return tab;const r=myRole(e);
   const want=r==='admin'?stageByDate(e):r==='enc'?'mine':'prod';return t.some(x=>x[0]===want)?want:t[0][0]}
-let prodSeg=null;
+let prodSeg=null,liveOn=false,liveTick=null,wakeLock=null;
 function curSeg(e){const ok=isReader(e)?['guion']:['guion','needs','day'];if(ok.includes(prodSeg))return prodSeg;return isPiso(e)&&!isAdmin(e)?'needs':'guion'}
 
 /* ---------- helpers ---------- */
@@ -333,7 +351,9 @@ function render(){
   if(sortable){sortable.destroy();sortable=null}
   if(!user){$('#app').innerHTML=viewLogin();return}
   if(cur&&!ev()){$('#app').innerHTML=topBar('Evento','',true)+`<div class="page">${curLoaded?viewNoAccess():'<p class="muted">Cargando…</p>'}</div>`;return}
+  if(!cur&&liveOn){liveOn=false;keepAwake(false)}
   $('#app').innerHTML=cur?viewEvent():curOrg?viewOrg():viewHome();
+  liveTicker();
   const list=$('#list');
   if(list&&window.Sortable)sortable=Sortable.create(list,{handle:'.grip',animation:160,onEnd:e=>{if(e.oldIndex===e.newIndex)return;const a=ordered().map(i=>i.id);a.splice(e.newIndex,0,a.splice(e.oldIndex,1)[0]);setEv('order',a);render()}});
 }
@@ -404,7 +424,10 @@ function viewEvent(){
   const e=ev(),t=curTab(e),tabs=tabsFor(e);
   const sub=[e.date&&fmtDate(e.date,{weekday:'short',day:'numeric',month:'short'}),e.time&&hhmm(toMin(e.time)),e.place].filter(Boolean).join(' · ');
   const seg=curSeg(e);
-  const body=t==='mine'?viewMine(e):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='pre'?viewPre(e):t==='prod'?viewProd(e,seg):viewPost(e);
+  if(liveOn)return topBar('En vivo',e.name||'Evento',true)+`<main class="page">${viewLive(e)}</main>`;
+  const S=liveRunning(e)?liveState(e):null;
+  const lb=S&&S.phase==='on'?`<button class="livebar" data-a="liveOpen"><i></i><span>En vivo: ${esc(S.it.name)}</span><b>Ver ›</b></button>`:'';
+  const body=lb+(t==='mine'?viewMine(e):t==='details'?viewVenue(e)+(isReader(e)?'':viewTeam(e)):t==='pre'?viewPre(e):t==='prod'?viewProd(e,seg):viewPost(e));
   return topBar(e.name||'Evento sin nombre',sub||'Sin fecha ni lugar',true)+`<main class="page">${body}</main>
   ${t==='prod'&&seg==='guion'&&isAdmin(e)?`<button class="pri fab" data-a="add" aria-label="Agregar actividad">+</button>`:''}
   <nav class="nav" aria-label="Secciones"><div class="in">${tabs.map(([k,l,i])=>`<button data-a="tab" data-t="${k}" ${t===k?'aria-current="page"':''}>${ic(i)}<span>${l}</span></button>`).join('')}</div></nav>`;
@@ -556,11 +579,61 @@ function tasksPanel(e,st){
     ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${admin?empty:'No hay tareas todavía.'}</p>`)}
     ${done.length?`<details><summary>Completadas (${done.length})</summary>${done.map(t=>taskRow(e,t)).join('')}</details>`:''}</div>`;
 }
+/* ---------- en vivo ---------- */
+const canLive=e=>isAdmin(e)||isPiso(e);
+const liveRunning=e=>!!e.live?.id&&!e.live?.done;
+const mmss=sec=>{const n=Math.abs(Math.round(sec)),h=Math.floor(n/3600),m=Math.floor(n%3600/60),x=String(n%60).padStart(2,'0');return (sec<0?'+':'')+(h?h+':'+String(m).padStart(2,'0'):m)+':'+x};
+const minsTxt=m=>m<1?'menos de 1 min':m<60?Math.round(m)+' min':Math.floor(m/60)+' h '+Math.round(m%60)+' min';
+function liveState(e){
+  const list=ordered(),L=e.live||{},ix=list.findIndex(i=>i.id===L.id),now=Date.now();
+  if(L.done)return{list,phase:'done'};
+  if(ix<0)return{list,phase:'wait'};
+  const it=list[ix],dur=(Number(it.duration)||0)*60,left=dur?dur-(now-L.at)/1000:null;
+  // Retraso contra el horario planeado, solo el día del evento.
+  const late=e.date===today()&&it.start!=null?Math.round(((L.at-new Date(e.date+'T00:00').getTime())/6e4)-it.start):null;
+  return{list,phase:'on',ix,it,left,late};
+}
+function startsIn(e){if(!e.date||!e.time)return null;return (new Date(e.date+'T00:00').getTime()+toMin(e.time)*6e4-Date.now())/1000}
+function viewLive(e){
+  const S=liveState(e),list=S.list,can=canLive(e);
+  if(!list.length)return `<div class="empty"><h2>No hay programa</h2><p class="muted">Agrega actividades en Servir para usar En vivo.</p></div>`;
+  const row=(it,t)=>`<div${t==='x'?' class="done-i"':''}><b>${esc(it.name)}</b><span>${esc(t==='x'?'Hecho':t)}</span></div>`;
+  if(S.phase==='done')return `<div class="live"><div class="now"><div class="lbl">Programa terminado</div><h1>¡Bien hecho!</h1><p class="who">Ahora toca agradecer: llena la bitácora mientras está fresco.</p></div>
+    <button class="pri" style="width:100%" data-a="liveGoPost">Ir a Agradecer</button>${can?`<button class="ghost" style="width:100%;margin-top:8px" data-a="liveReset">Volver a empezar el programa</button>`:''}</div>`;
+  if(S.phase==='wait'){const f=list[0],w=startsIn(e);
+    return `<div class="live"><div class="now"><div class="lbl">Aún no empieza</div><h1>${esc(e.name||'Evento')}</h1>
+      ${w!=null&&w>0&&w<86400?`<div class="clock" data-live="start">${mmss(w)}</div><div class="who">para la hora de inicio (${esc(hhmm(toMin(e.time)))})</div>`:`<p class="who">${e.time?'Hora de inicio: '+esc(hhmm(toMin(e.time))):'Sin hora de inicio'}</p>`}</div>
+      <div class="next"><div class="k">Primero</div><h3>${esc(f.name)}</h3><div class="who small">${esc([pname(e,f.assignee)||'Sin encargado',f.duration&&f.duration+' min'].filter(Boolean).join(' · '))}</div>${f.assignee===myEmail?'<div class="me">Te toca a ti</div>':''}</div>
+      ${can?`<div class="ctl" style="grid-template-columns:1fr"><button class="pri" data-a="liveStart">Empezar el programa</button></div>`:'<p class="muted small">Un coordinador lo iniciará y aquí verás lo que va sucediendo.</p>'}
+      <div class="later">${list.slice(1).map(it=>row(it,it.duration?it.duration+' min':'')).join('')}</div></div>`}
+  const {ix,it,left,late}=S,nx=list[ix+1];
+  let t=left==null?0:Math.max(0,left)/60;
+  const eta=list.slice(ix+1).map(x=>{const r=minsTxt(t);t+=Number(x.duration)||0;return r});
+  const crew=(it.crew||[]).map(p=>p.name);
+  return `<div class="live"><div class="now"><div class="lbl"><i></i>Ahora · ${ix+1} de ${list.length}</div><h1>${esc(it.name)}</h1>
+    <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',crew.length&&'con '+crew.join(', ')].filter(Boolean).join(' · '))}</div>
+    ${left!=null?`<div class="clock${left<0?' over':''}" data-live="left">${mmss(left)}</div><div class="who small" data-live="lefttxt">${left<0?'pasado del tiempo':'quedan de '+it.duration+' min'}</div>`:'<p class="who small">Sin duración anotada</p>'}
+    ${it.assignee===myEmail||crew.length&&(it.crew||[]).some(p=>p.email===myEmail)?'<div class="me">Te toca a ti</div>':''}
+    ${late!=null&&Math.abs(late)>=3&&can?`<div class="small" style="margin-top:8px;font-weight:800;color:${late>0?'var(--warn)':'var(--minec)'}">Empezó ${minsTxt(Math.abs(late))} ${late>0?'tarde':'antes'} del horario</div>`:''}</div>
+    ${nx?`<div class="next"><div class="k">Sigue · ${left!=null&&left<=0?'ya':'en '+esc(eta[0])}</div><h3>${esc(nx.name)}</h3><div class="who small">${esc([pname(e,nx.assignee)||'Sin encargado',nx.materials].filter(Boolean).join(' · '))}</div>${nx.assignee===myEmail?'<div class="me">Prepárate, sigues tú</div>':''}</div>`:'<div class="next"><div class="k">Es la última actividad</div></div>'}
+    ${can?`<div class="ctl"><button data-a="livePrev" ${ix?'':'disabled'} aria-label="Anterior">‹</button><button class="pri" data-a="liveNext">${nx?'Siguiente: '+esc(nx.name):'Terminar el programa'}</button></div>`:''}
+    <div class="later">${list.slice(0,ix).map(x=>row(x,'x')).join('')}${list.slice(ix+2).map((x,k)=>row(x,'en '+eta[k+1])).join('')}</div></div>`;
+}
+function liveSet(v){setEv('live',v);render()}
+function liveTicker(){clearInterval(liveTick);liveTick=null;
+  if(!liveOn&&!(cur&&ev()&&liveRunning(ev())))return;
+  liveTick=setInterval(()=>{const e=cur&&ev();if(!e){clearInterval(liveTick);return}
+    if(liveOn){const S=liveState(e),c=$('[data-live=left]'),w=$('[data-live=start]');
+      if(c&&S.left!=null){c.textContent=mmss(S.left);c.classList.toggle('over',S.left<0);const t=$('[data-live=lefttxt]');if(t)t.textContent=S.left<0?'pasado del tiempo':'quedan de '+S.it.duration+' min'}
+      if(w){const x=startsIn(e);if(x!=null)w.textContent=mmss(Math.max(0,x))}}},1000)}
+async function keepAwake(on){try{if(on&&!wakeLock&&navigator.wakeLock){wakeLock=await navigator.wakeLock.request('screen');wakeLock.addEventListener('release',()=>wakeLock=null)}else if(!on&&wakeLock){await wakeLock.release();wakeLock=null}}catch(_){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&liveOn)keepAwake(true)});
 function viewPre(e){return stageHead(e,'pre')+meetingsPanel(e)+tasksPanel(e,'pre')}
 function viewProd(e,seg){
   const r=isReader(e),dayN=Object.values(tasks).filter(t=>stageOf(t)==='prod'&&!t.done).length;
   const segs=r?'':`<div class="seg" style="margin:4px 0 12px">${[['guion','Guion'],['needs','Necesidades'],['day','Tareas del día'+(dayN?` (${dayN})`:'')]].map(([k,l])=>`<button aria-pressed="${seg===k}" data-a="seg" data-v="${k}">${l}</button>`).join('')}</div>`;
-  return segs+(seg==='needs'?viewNeeds(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
+  const go=ordered().length?`<button class="golive" data-a="liveOpen">● ${liveRunning(e)?'Ver en vivo':'En vivo'}</button>`:'';
+  return segs+(seg==='guion'&&!liveRunning(e)?go:'')+(seg==='needs'?viewNeeds(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
 }
 function viewPost(e){return (isReader(e)?'':stageHead(e,'post')+tasksPanel(e,'post'))+viewLog(e)}
 const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
@@ -1090,6 +1163,13 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='otDel'){const o=orgs[curOrg];const l=[...(o.tasksTpl||[])];l.splice(+b.dataset.i,1);o.tasksTpl=l;queue('orgs/'+o.id,{tasksTpl:l});render()}
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
+  else if(a==='back'&&liveOn){liveOn=false;keepAwake(false);render();scrollTo(0,0)}
+  else if(a==='liveOpen'){liveOn=true;keepAwake(true);render();scrollTo(0,0)}
+  else if(a==='liveStart'){const l=ordered();if(l.length)liveSet({id:l[0].id,at:Date.now()})}
+  else if(a==='liveNext'){const l=ordered(),i=l.findIndex(x=>x.id===ev().live?.id);liveSet(l[i+1]?{id:l[i+1].id,at:Date.now()}:{done:true,at:Date.now()})}
+  else if(a==='livePrev'){const l=ordered(),i=l.findIndex(x=>x.id===ev().live?.id);if(i>0)liveSet({id:l[i-1].id,at:Date.now()})}
+  else if(a==='liveReset'){liveSet({})}
+  else if(a==='liveGoPost'){liveOn=false;keepAwake(false);tab='post';render();scrollTo(0,0)}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
   else if(a==='open')openEvent(b.dataset.id);
   else if(a==='home'){cur=null;curOrg=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}
@@ -1132,7 +1212,7 @@ $('#app').addEventListener('change',e=>{const s=e.target;
 $('#app').addEventListener('focusout',()=>setTimeout(()=>{if(pendingRender&&!document.activeElement.matches('#app input,#app textarea'))render()},0));
 
 /* ---------- live data ---------- */
-function openEvent(id){curOrg=null;cur=id;tab=null;prodSeg=null;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
+function openEvent(id){curOrg=null;cur=id;tab=null;prodSeg=null;liveOn=false;if(location.hash!=='#'+id)location.hash=id;subItems(id);render();scrollTo(0,0)}
 function subItems(id,force){
   if(itemsFor===id&&!force)return;stopEvent();itemsFor=id;
   unsubCur=onSnapshot(doc(db,'events',id),d=>{curLoaded=true;curEv=d.exists()?overlay(evPath(id),{id,...d.data()}):null;

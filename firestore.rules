@@ -84,7 +84,14 @@ service cloud.firestore {
           && (request.resource.data.get('orgId', '') == resource.data.get('orgId', '')
               || me() in org(request.resource.data.orgId).admins))
         || soundEdit()
+        || liveEdit()
       );
+
+      // Floor coordinator runs the live view: moves to the next activity.
+      function liveEdit() {
+        return resource.data.get('venue', {}).get('coordPiso', '') == me()
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['live']);
+      }
 
       // Sound person edits the sound list and ticks it; floor coordinator only ticks.
       function soundEdit() {
