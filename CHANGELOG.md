@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.4.0 (1 dic 2026)
 - Funciona sin señal: los datos se guardan en el teléfono y se sincronizan al volver la conexión. Aviso de "Sin señal" y "Todo sincronizado". La app abre sin internet.
 - Crear evento más corto: solo nombre, fecha, hora y lugar. Sonido, coordinador de piso y personas esperadas se llenan en Detalles si hacen falta, y ya no aparecen como "Falta".
 - Duplicar evento (en Detalles): copia guion, encargados y participantes, tareas con fechas corridas, lugar y equipo. No copia bitácora, reuniones ni lo marcado.
