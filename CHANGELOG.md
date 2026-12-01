@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
-- (nada pendiente)
+- "No requiere" en materiales, costo y personas de una actividad: deja de contar como dato pendiente.
 
 ## v1.3.0 (30 nov 2026)
 - Cada evento tiene tres etapas: Sembrar (reuniones y tareas previas), Servir (guion, necesidades y tareas del día) y Agradecer (tareas de cierre y bitácora).
