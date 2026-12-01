@@ -410,27 +410,31 @@ function bindCrew(e,it){const box=$('#crewbox');if(!box)return;const save=c=>{se
       if(m&&c.some(x=>x.email===m.email))return;c.push(m?{name:m.name||v,email:m.email}:{name:v});save(c)}};
   box.onkeydown=ev2=>{if(ev2.key==='Enter'&&ev2.target.id==='crn'){ev2.preventDefault();box.querySelector('[data-cname]').click()}};
 }
-/* ---------- Sembrar desde una actividad del día ---------- */
-function seedBlock(e,it){const ts=Object.values(tasks).filter(t=>t.itemId===it.id).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+/* ---------- Sembrar / Agradecer desde una actividad del día ---------- */
+const LINK={pre:{t:'Sembrar antes',b:'+ Sembrar',h:'Ensayos, compras o preparación que esta actividad necesita antes del día.',d:'Ensayo: ',go:'Crear en Sembrar'},
+  post:{t:'Agradecer después',b:'+ Agradecer',h:'Guardar, devolver o recoger lo que esta actividad usó, y agradecer a quien ayudó.',d:'Recoger y guardar: ',go:'Crear en Agradecer'}};
+function seedBlock(e,it){return ['pre','post'].map(st=>{const L=STAGE_LOOK[st],T=LINK[st];
+  const ts=Object.values(tasks).filter(t=>t.itemId===it.id&&stageOf(t)===st).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
   if(!ts.length&&!isAdmin(e))return'';
-  return `<div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:10px"><div class="sh"><h3 style="color:#1d8a52;display:flex;align-items:center;gap:6px"><span style="width:20px;display:inline-grid">${ic('seed')}</span>Sembrar para esta actividad</h3>${isAdmin(e)?'<button data-seed="1" style="min-height:36px;font-size:13px">+ Sembrar</button>':''}</div>
-  ${ts.map(t=>`<div class="small" style="padding:4px 0">${t.done?'✓':'○'} <b>${esc(t.text)}</b>${t.due?` · ${esc(dShort(t.due))}`:''}</div>`).join('')||'<p class="muted small" style="margin:4px 0 0">Ensayos, compras o preparación que esta actividad necesita antes del día.</p>'}</div>`}
-function bindSeed(e,it){const b=$('#layer [data-seed]');if(b)b.onclick=()=>seedSheet(e,it)}
-function seedSheet(e,it){
+  return `<div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:10px"><div class="sh"><h3 style="color:${L.c};display:flex;align-items:center;gap:6px"><span style="width:20px;display:inline-grid">${ic(L.i)}</span>${T.t}</h3>${isAdmin(e)?`<button data-seed="${st}" style="min-height:36px;font-size:13px;white-space:nowrap;flex:none">${T.b}</button>`:''}</div>
+  ${ts.map(t=>`<div class="small" style="padding:4px 0">${t.done?'✓':'○'} <b>${esc(t.text)}</b>${t.due?` · ${esc(dShort(t.due))}`:''}</div>`).join('')||`<p class="muted small" style="margin:4px 0 0">${T.h}</p>`}</div>`}).join('')}
+function bindSeed(e,it){$('#layer').querySelectorAll('[data-seed]').forEach(b=>b.onclick=()=>seedSheet(e,it,b.dataset.seed))}
+function seedSheet(e,it,st='pre'){const L=STAGE_LOOK[st],T=LINK[st];
   const people=[];const add=(email,name)=>{if(email?people.some(p=>p.email===email):people.some(p=>!p.email&&p.name===name))return;people.push(email?{email,name}:{name})};
   if(it.assignee)add(it.assignee,pname(e,it.assignee));(it.crew||[]).forEach(p=>add(p.email,p.name));
-  sheet(`<div class="sh"><h2 style="color:#1d8a52">Sembrar</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  const lim=e.date?(st==='pre'?`max="${esc(e.date)}"`:`min="${esc(e.date)}"`):'';
+  sheet(`<div class="sh"><h2 style="color:${L.c}">${STAGES.find(x=>x[0]===st)[1]}</h2><button class="ghost" data-x="close">Cerrar</button></div>
   <p class="muted small" style="margin:4px 0 0">Para: <b>${esc(it.name)}</b></p>
-  <label for="sd-t">Qué hay que hacer</label><input id="sd-t" value="${esc('Ensayo: '+it.name)}">
-  <label for="sd-d">Fecha límite</label><input id="sd-d" type="date" ${e.date?`max="${esc(e.date)}"`:''}>
+  <label for="sd-t">Qué hay que hacer</label><input id="sd-t" value="${esc(T.d+it.name)}">
+  <label for="sd-d">Fecha límite</label><input id="sd-d" type="date" ${lim}>
   <label>Involucrados</label>${people.map((p,i)=>`<label class="chk"><input type="checkbox" data-sp="${i}" checked><span style="text-decoration:none;color:inherit">${esc(p.name)}${p.email===it.assignee?' <span class="muted small">(encargado)</span>':p.email?'':' <span class="muted small">(sin cuenta)</span>'}</span></label>`).join('')||'<p class="muted small">Esta actividad todavía no tiene encargado ni participantes.</p>'}
-  <label for="sd-n">Notas</label><textarea id="sd-n" placeholder="Ej. sábado 10 am en el salón"></textarea>
-  <div class="acts"><span></span><div class="r"><button class="pri" data-x="go">Crear en Sembrar</button></div></div>`);
+  <label for="sd-n">Notas</label><textarea id="sd-n" placeholder="${st==='pre'?'Ej. sábado 10 am en el salón':'Ej. la silla es de la casa de Marta'}"></textarea>
+  <div class="acts"><span></span><div class="r"><button class="pri" data-x="go" style="background:${L.c};border-color:${L.c}">${T.go}</button></div></div>`);
   $('[data-x=close]').onclick=()=>{closeSheet();editItem(it.id)};
   $('[data-x=go]').onclick=async()=>{const text=$('#sd-t').value.trim();if(!text)return;
     const sel=people.filter((p,i)=>$(`[data-sp="${i}"]`).checked);const lead=sel.find(p=>p.email===it.assignee);
     const id=newId('events/'+cur+'/tasks');
-    const t={text,stage:'pre',done:false,assignee:lead?it.assignee:'',crew:sel.filter(p=>p!==lead),itemId:it.id,due:$('#sd-d').value,notes:$('#sd-n').value.trim(),created:Date.now()};
+    const t={text,stage:st,done:false,assignee:lead?it.assignee:'',crew:sel.filter(p=>p!==lead),itemId:it.id,due:$('#sd-d').value,notes:$('#sd-n').value.trim(),created:Date.now()};
     tasks[id]={id,...t};closeSheet();editItem(it.id);
     try{await setDoc(doc(db,tkPath(id)),t)}catch(err){console.error(err);delete tasks[id];setStatus('No se pudo crear')}};
 }
