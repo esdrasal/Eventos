@@ -134,6 +134,8 @@ details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
 .hero{min-height:80vh;display:grid;place-items:center;text-align:center;padding:20px}
 .hero p{max-width:420px;margin:12px auto 22px}
 .gbtn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#1f1f1f;border-color:#dadce0}
+#net{position:fixed;left:50%;transform:translateX(-50%);top:calc(62px + env(safe-area-inset-top,0px));z-index:30;max-width:min(92vw,520px);padding:6px 12px;border-radius:99px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:700;color:#fff;box-shadow:0 6px 18px rgb(0 0 0/.2);display:none;text-align:center}
+#net.show{display:block}#net.off{background:#4b5563}#net.sync{background:#2f6fe0}#net.ok{background:#1d8a52}#net.warn{background:#b45309}
 .err{color:var(--acc);font-weight:700;font-size:14px;margin-top:8px}
 /* sheets */
 .veil{position:fixed;inset:0;background:rgb(10 8 30/.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
@@ -162,6 +164,7 @@ details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
 <body>
 <div id="app"><div class="hero"><p class="muted">Cargando…</p></div></div>
 <div id="layer"></div>
+<div id="net" role="status" aria-live="polite"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.2/Sortable.min.js"></script>
 <script type="module">
 /* ====== Configuración de tu proyecto de Firebase ====== */
@@ -177,7 +180,7 @@ const firebaseConfig = {
 
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-app.js';
 import {getAuth,GoogleAuthProvider,signInWithPopup,signInWithRedirect,onAuthStateChanged,signOut,deleteUser,reauthenticateWithPopup} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-auth.js';
-import {getFirestore,collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,getDoc,getDocs,writeBatch,arrayUnion} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
+import {getFirestore,initializeFirestore,persistentLocalCache,persistentMultipleTabManager,waitForPendingWrites,collection,doc,query,where,onSnapshot,setDoc,updateDoc,deleteDoc,getDoc,getDocs,writeBatch,arrayUnion} from 'https://www.gstatic.com/firebasejs/13.2.0/firebase-firestore.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
@@ -186,7 +189,18 @@ const low=s=>String(s||'').trim().toLowerCase();
 const okEmail=s=>/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s);
 const MAX_ADMINS=2;
 
-const fb=initializeApp(firebaseConfig),auth=getAuth(fb),db=getFirestore(fb);
+const fb=initializeApp(firebaseConfig),auth=getAuth(fb);
+// Works without signal: Firestore keeps a copy on the phone and queues changes until the connection returns.
+let db;try{db=initializeFirestore(fb,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})})}catch(e){console.warn('Sin caché local',e);db=getFirestore(fb)}
+// Writes apply locally right away; never make the screen wait for the server.
+const bg=(p,msg)=>p.catch(err=>{console.error(err);setStatus(msg||'No se pudo guardar')});
+function needNet(){if(navigator.onLine)return true;netToast('Esto necesita internet. Inténtalo cuando vuelva la señal.');return false}
+function netToast(t){const n=$('#net');n.textContent=t;n.className='show warn';clearTimeout(netToast.t);netToast.t=setTimeout(netUI,4000)}
+function netUI(){const n=$('#net');if(!navigator.onLine){n.textContent='Sin señal · se guarda al volver';n.className='show off';return}n.className=''}
+addEventListener('offline',netUI);
+addEventListener('online',()=>{const n=$('#net');n.textContent='Sincronizando…';n.className='show sync';
+  waitForPendingWrites(db).then(()=>{n.textContent='Todo sincronizado';n.className='show ok';setTimeout(netUI,2500)}).catch(()=>netUI())});
+setTimeout(netUI,0);
 
 const CATS={'Drama':'#d9468f','Alabanza':'#7c4dff','Historia bíblica':'#2f6fe0','Juegos':'#1d9a5b','Manualidades':'#e08a00','Versículo':'#0f9bb0','Logística':'#6b7280'};
 // No built-in activities: each organization only sees the templates its own team creates.
@@ -440,7 +454,7 @@ function seedSheet(e,it,st='pre'){const L=STAGE_LOOK[st],T=LINK[st];
     const id=newId('events/'+cur+'/tasks');
     const t={text,stage:st,done:false,assignee:lead?it.assignee:'',crew:sel.filter(p=>p!==lead),itemId:it.id,due:$('#sd-d').value,cost:$('#sd-c').value===''?'':Number($('#sd-c').value),notes:$('#sd-n').value.trim(),created:Date.now()};
     tasks[id]={id,...t};closeSheet();editItem(it.id);
-    try{await setDoc(doc(db,tkPath(id)),t)}catch(err){console.error(err);delete tasks[id];setStatus('No se pudo crear')}};
+    bg(setDoc(doc(db,tkPath(id)),t),'No se pudo crear')};
 }
 function card(e,it,drag){
   const m=missing(it),own=it.assignee===myEmail,ms=mats(it),inCrew=!own&&(it.crew||[]).some(p=>p.email&&p.email===myEmail);
@@ -551,7 +565,7 @@ function viewProd(e,seg){
 function viewPost(e){return (isReader(e)?'':stageHead(e,'post')+tasksPanel(e,'post'))+viewLog(e)}
 const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
 async function addTask(text,stage){text=text.trim();if(!text)return;const id=newId('events/'+cur+'/tasks');const t={text,stage:stage||'pre',done:false,assignee:'',due:'',notes:'',created:Date.now()};tasks[id]={id,...t};render();
-  try{await setDoc(doc(db,tkPath(id)),t)}catch(e){console.error(e);delete tasks[id];setStatus('No se pudo agregar');render()}}
+  bg(setDoc(doc(db,tkPath(id)),t),'No se pudo agregar')}
 function setTask(t,k,v){t[k]=v;queue(tkPath(t.id),{[k]:v})}
 function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(e),can=canTask(t);
   sheet(`<div class="sh"><span class="muted small">Pendiente</span><button class="pri" data-x="close">Listo</button></div>
@@ -571,7 +585,7 @@ function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(
     typ.textContent='Guardada en la organización';typ.disabled=true};
 }
 async function newMeet(){const id=newId('events/'+cur+'/meetings');const m={title:'Reunión de planificación',date:'',time:'',duration:60,place:'',attendees:[],notes:'',created:Date.now()};meetings[id]={id,...m};
-  editMeet(id);try{await setDoc(doc(db,mtPath(id)),m)}catch(e){console.error(e);setStatus('No se pudo crear la reunión')}}
+  editMeet(id);bg(setDoc(doc(db,mtPath(id)),m),'No se pudo crear la reunión')}
 function editMeet(id){const e=ev(),m=meetings[id];if(!m)return;const admin=isAdmin(e),ro=!admin,g=gcal(m,e);
   const draw=()=>{sheet(`<div class="sh"><span class="muted small">Reunión</span><button class="pri" data-x="close">${admin?'Listo':'Cerrar'}</button></div>
   ${field('m.title','Título',m.title,'text',ro)}<div class="two"><div>${field('m.date','Fecha',m.date,'date',ro)}</div><div>${field('m.time','Hora',m.time,'time',ro)}</div></div>
@@ -720,7 +734,7 @@ async function newEvent(orgId){
     const id=newId('events');
     const data={...o,orgId:orgId||'',venue:{},log:{shoutouts:[]},order:[],owner:user.uid,ownerEmail:myEmail,admins:[myEmail],members:[myEmail],team:[{email:myEmail,name:user.displayName||myEmail}],created:Date.now()};
     events[id]={id,...data};cur=id;tab=null;prodSeg=null;location.hash=id;render();
-    try{await setDoc(doc(db,'events',id),data)}catch(err){console.error(err);setStatus('No se pudo crear el evento');return}
+    bg(setDoc(doc(db,'events',id),data),'No se pudo crear el evento');
     syncIndex(events[id]);
     subItems(id);
     sheet(`<div class="q">¿Respondemos las preguntas del lugar?</div><p class="muted">Personas esperadas, sonido y coordinador de piso. Puedes saltar cualquiera.</p><div class="acts"><button class="ghost" data-x="no">Después</button><button class="pri" data-x="yes">Sí, vamos</button></div>`);
@@ -825,7 +839,7 @@ async function addItem(tpl,isNew){
   const e=ev(),id=newId('events/'+e.id+'/items');
   const it={name:tpl.name,cat:tpl.cat,assignee:'',materials:tpl.materials||'',duration:tpl.duration||'',people:'',notes:'',checks:[],ready:false,created:Date.now()};
   items[id]={id,...it};
-  try{await setDoc(doc(db,'events',e.id,'items',id),it)}catch(err){console.error(err);setStatus('No se pudo agregar');return}
+  bg(setDoc(doc(db,'events',e.id,'items',id),it),'No se pudo agregar');
   setEv('order',[...(e.order||[]),id]);
   const ref=items[id];
   wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),na:k=>markNA(ref,k,true),team:()=>assignable(ev()),
@@ -865,7 +879,7 @@ function editItem(id){
     $('[data-x=del]').onclick=async()=>{delete items[id];deleteDoc(doc(db,'events',e.id,'costs',id)).catch(()=>{});setEv('order',(e.order||[]).filter(x=>x!==id));closeSheet();await deleteDoc(doc(db,'events',e.id,'items',id)).catch(console.error)};
     $('[data-x=dup]').onclick=async()=>{const nid=newId('events/'+e.id+'/items');const {id:_,cost:cst,start:_s,ix:_i,...rest}=it;const c={...rest,checks:[],ready:false,crew:[],created:Date.now()};items[nid]={id:nid,...c};
       if(!blank(cst)){costs[nid]={cost:cst};setDoc(doc(db,'events',e.id,'costs',nid),{cost:cst}).catch(console.error)}
-      const ord=[...(e.order||[])];ord.splice(ord.indexOf(id)+1,0,nid);closeSheet();await setDoc(doc(db,'events',e.id,'items',nid),c).catch(console.error);setEv('order',ord)};
+      const ord=[...(e.order||[])];ord.splice(ord.indexOf(id)+1,0,nid);closeSheet();bg(setDoc(doc(db,'events',e.id,'items',nid),c));setEv('order',ord)};
   }
 }
 
@@ -897,6 +911,7 @@ function orgEditPerson(email){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;
   $('[data-x=close]').onclick=closeSheet;
   $('[data-x=save]').onclick=async()=>{const name=$('#ep-n').value.trim(),ne=own?email:low($('#ep-e').value);
     if(!okEmail(ne)){$('#ep-err').textContent='Escribe un correo válido.';return}
+    if(ne!==email&&!needNet())return;
     const b=$('[data-x=save]');b.disabled=true;b.textContent='Guardando…';
     try{if(!own){const want=$('#ep-adm').checked,has=(o.admins||[]).includes(email);if(want!==has)o.admins=want?[...(o.admins||[]),email]:(o.admins||[]).filter(x=>x!==email)}
       await changePerson(o,email,ne,name||ne.split('@')[0],m=>{b.textContent=m});closeSheet()}
@@ -938,7 +953,7 @@ const joinLink=c=>location.origin+location.pathname+'#j-'+c;
 let codeBusy=false,codeArm=false;
 // Gives the organization a new join code; the old one stops working.
 async function newCode(o){
-  if(codeBusy||!isOrgAdmin(o))return;codeBusy=true;const old=o.code;
+  if(codeBusy||!isOrgAdmin(o)||!navigator.onLine)return;codeBusy=true;const old=o.code;
   try{for(let t=0;t<5;t++){const c=genCode();
       try{await setDoc(doc(db,'codes',c),{orgId:o.id,name:o.name||''})}catch(e){if(e.code==='permission-denied')continue;throw e}
       o.code=c;await updateDoc(doc(db,'orgs',o.id),{code:c});if(old)deleteDoc(doc(db,'codes',old)).catch(()=>{});break}}
@@ -952,7 +967,7 @@ function joinSheet(pre){
   <div id="jres"></div><div class="err" id="jerr"></div>
   <div class="acts"><span></span><div class="r"><button class="pri" data-x="look">Buscar</button></div></div>`);
   $('[data-x=close]').onclick=closeSheet;
-  const look=async()=>{const c=cleanCode($('#jc').value);$('#jerr').textContent='';
+  const look=async()=>{const c=cleanCode($('#jc').value);$('#jerr').textContent='';if(!needNet())return;
     if(c.length!==6){$('#jerr').textContent='El código tiene 6 letras y números.';return}
     let d;try{d=await getDoc(doc(db,'codes',c))}catch(e){$('#jerr').textContent='No se pudo buscar. Revisa tu conexión.';return}
     if(!d.exists()){$('#jerr').textContent='No encontramos ese código. Puede que lo hayan cambiado.';return}
@@ -1005,8 +1020,6 @@ async function duplicateEvent(src,o,progress){
   const admins=[...new Set([myEmail,...(o.team?(src.admins||[]):[])])].slice(0,MAX_ADMINS);
   const data={name:o.name,date:o.date||'',time:o.time||'',place:o.venue?(src.place||''):'',orgId:src.orgId||'',venue,log:{shoutouts:[]},order:[],
     owner:user.uid,ownerEmail:myEmail,admins,members,team,created:Date.now(),copiedFrom:src.id};
-  progress&&progress('Creando evento…');
-  await setDoc(doc(db,'events',id),data);
   const map={},bt=writeBatch(db);let n=0;
   if(o.acts){const its=ordered();
     for(const it of its){const nid=newId('events/'+id+'/items');map[it.id]=nid;
@@ -1017,9 +1030,9 @@ async function duplicateEvent(src,o,progress){
   if(o.tasks)for(const t of Object.values(tasks)){const nid=newId('events/'+id+'/tasks');const {id:_,...rest}=t;
     bt.set(doc(db,'events',id,'tasks',nid),{...rest,done:false,doneBy:'',doneAt:0,assignee:o.people?(t.assignee||''):'',crew:o.people?(t.crew||[]):[],
       itemId:t.itemId&&map[t.itemId]?map[t.itemId]:'',due:t.due&&shift?addDays(t.due,shift):(t.due||''),created:Date.now()+(n++)})}
-  progress&&progress('Copiando actividades y tareas…');
-  await bt.commit();
-  if(data.order.length)await updateDoc(doc(db,'events',id),{order:data.order});
+  progress&&progress('Copiando…');
+  // Both go to the phone right away. Firestore sends writes in order, so the event exists on the server before its activities.
+  bg(setDoc(doc(db,'events',id),data),'No se pudo crear el evento');bg(bt.commit(),'No se pudo terminar de copiar');
   events[id]={id,...data};syncIndex(events[id]);
   return id;
 }
@@ -1033,7 +1046,7 @@ function confirmDelete(){
   <label for="delc">Escribe ELIMINAR para confirmar</label><input id="delc" autocapitalize="characters" autocomplete="off"><div class="err" id="delErr"></div>
   <div class="acts"><button class="ghost" data-x="no">Cancelar</button><button class="pri" data-x="yes" style="background:#c2410c;border-color:#c2410c">Eliminar todo</button></div>`);
   $('[data-x=no]').onclick=closeSheet;
-  $('[data-x=yes]').onclick=async()=>{if($('#delc').value.trim().toUpperCase()!=='ELIMINAR'){$('#delErr').textContent='Escribe ELIMINAR para confirmar.';return}
+  $('[data-x=yes]').onclick=async()=>{if(!needNet())return;if($('#delc').value.trim().toUpperCase()!=='ELIMINAR'){$('#delErr').textContent='Escribe ELIMINAR para confirmar.';return}
     const btn=$('[data-x=yes]');btn.disabled=true;btn.textContent='Eliminando…';
     try{await deleteAccount(mine,myOrgs);$('#layer').innerHTML=''}catch(err){console.error(err);btn.disabled=false;btn.textContent='Eliminar todo';$('#delErr').textContent='No se pudo eliminar ('+(err.code||'error')+'). Intenta de nuevo.'}};
 }
@@ -1107,7 +1120,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='rmP'){removePerson(b.dataset.em);render()}
   else if(a==='copy'){try{await navigator.clipboard.writeText($('#lnk').value);b.textContent='Copiado'}catch(_){$('#lnk').select()}}
   else if(a==='dupEv')dupSheet();
-  else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
+  else if(a==='delEv'){if(!needNet())return;if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.dataset.ot){e.preventDefault();otAdd(e.target.dataset.ot)}if(e.key==='Enter'&&e.target.id.startsWith('newTask-')){e.preventDefault();addTask(e.target.value,e.target.dataset.s);e.target.value=''}});

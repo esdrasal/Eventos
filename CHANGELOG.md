@@ -10,6 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
+- Funciona sin señal: los datos se guardan en el teléfono y se sincronizan al volver la conexión. Aviso de "Sin señal" y "Todo sincronizado". La app abre sin internet.
 - Duplicar evento (en Detalles): copia guion, encargados y participantes, tareas con fechas corridas, lugar y equipo. No copia bitácora, reuniones ni lo marcado.
 
 ## v1.3.1 (1 dic 2026)
