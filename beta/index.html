@@ -315,7 +315,7 @@ function hhmm(m){m=((m%1440)+1440)%1440;let h=Math.floor(m/60),mm=String(m%60).p
 const missing=it=>NEED.filter(k=>!(it.na||[]).includes(k)&&!(k==='cost'&&isReader(ev()))&&blank(it[k]));
 function naBox(it,k,ro){if(ro&&!(it.na||[]).includes(k))return'';return `<label class="chk" style="min-height:34px;border:0;font-size:14px"><input type="checkbox" data-na="${k}" ${(it.na||[]).includes(k)?'checked':''} ${ro?'disabled':''}><span style="text-decoration:none;color:inherit">No requiere</span></label>`}
 function markNA(it,k,on){const l=new Set(it.na||[]);on?l.add(k):l.delete(k);setIt(it,'na',[...l])}
-const evMissing=e=>['date','time','place','venue.expected','venue.sound','venue.coordPiso'].concat(e.venue?.sound==='Sí'?['venue.soundOwner','venue.soundItems']:[]).filter(k=>blank(getP(e,k)));
+const evMissing=e=>['date','time','place'].filter(k=>blank(getP(e,k)));
 const ppl=n=>n+(Number(n)===1?' persona':' personas');
 const money=n=>'$'+(Number(n)||0).toFixed(2);
 const split=t=>String(t||'').split(/[,\n;]+/).map(s=>s.trim()).filter(Boolean);
@@ -736,12 +736,10 @@ async function newEvent(orgId){
     events[id]={id,...data};cur=id;tab=null;prodSeg=null;location.hash=id;render();
     bg(setDoc(doc(db,'events',id),data),'No se pudo crear el evento');
     syncIndex(events[id]);
-    subItems(id);
-    sheet(`<div class="q">¿Respondemos las preguntas del lugar?</div><p class="muted">Personas esperadas, sonido y coordinador de piso. Puedes saltar cualquiera.</p><div class="acts"><button class="ghost" data-x="no">Después</button><button class="pri" data-x="yes">Sí, vamos</button></div>`);
-    $('[data-x=no]').onclick=closeSheet;$('[data-x=yes]').onclick=()=>venueWizard(VENQ);}});
+    subItems(id);}});
 }
 function venueWizard(steps){const e=ev();
-  wizard({title:'Lugar',steps,get:k=>getP(e,k),team:()=>assignable(ev()),set:(k,v)=>setEv(k,v),done:()=>{tab='details';render()}});}
+  wizard({title:'Evento',steps,get:k=>getP(e,k),team:()=>assignable(ev()),set:(k,v)=>setEv(k,v),done:()=>{tab='details';render()}});}
 
 function allTemplates(){return BASE.concat(myCustom().map(c=>({...c,custom:1})))}
 function openAdd(){
@@ -1110,7 +1108,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='ready'){const it=items[b.dataset.id];if(it&&canCheck(it)){setIt(it,'ready',!it.ready);render()}}
   else if(a==='sndReady'){const E=ev();if(canCheckSound(E)){setEv('venue.soundReady',!E.venue?.soundReady);render()}}
   else if(a==='sndChip'){const E=ev();if(isAdmin(E)||isSound(E)){setEv('venue.soundItems',addTo(E.venue?.soundItems,b.dataset.v));render()}}
-  else if(a==='venueWiz'){const E=ev();venueWizard(EVQ.filter(s=>s.k!=='name').concat(VENQ).filter(s=>blank(getP(E,s.k))))}
+  else if(a==='venueWiz'){const E=ev();venueWizard(EVQ.filter(s=>s.k!=='name'&&blank(getP(E,s.k))))}
   else if(a==='sound'){setEv('venue.sound',b.dataset.v==='Pendiente'?'':b.dataset.v);render()}
   else if(a==='addShout'){const to=$('#so-to').value.trim(),why=$('#so-why').value.trim();if(!to&&!why)return;setEv('log.shoutouts',[...(ev().log?.shoutouts||[]),{to,why}]);render()}
   else if(a==='delShout'){const s=[...(ev().log?.shoutouts||[])];s.splice(+b.dataset.i,1);setEv('log.shoutouts',s);render()}
