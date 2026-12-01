@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
-- (nada pendiente)
+- Duplicar evento (en Detalles): copia guion, encargados y participantes, tareas con fechas corridas, lugar y equipo. No copia bitácora, reuniones ni lo marcado.
 
 ## v1.3.1 (1 dic 2026)
 - "No requiere" en materiales, costo y personas de una actividad: deja de contar como dato pendiente.

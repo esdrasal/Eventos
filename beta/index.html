@@ -621,6 +621,7 @@ function viewVenue(e){
   ${field('venue.soundItems','Equipo de sonido a llevar (separado por comas)',v.soundItems,'area',ro)}${ro?'':soundChips()}`:''}
   <label for="f-venue.coordPiso">Coordinador de piso</label>${personSelect(e,'venue.coordPiso',v.coordPiso,ro)}
   ${field('venue.notes','Notas del lugar',v.notes,'area',ro)}</div>
+  ${canDup(e)?`<div class="panel"><h2>Duplicar evento</h2><p class="muted small" style="margin:4px 0 10px">Crea un evento nuevo a partir de este: guion, tareas, encargados y lugar. Ideal para repetirlo el próximo año.</p><button style="width:100%" data-a="dupEv">Duplicar evento</button></div>`:''}
   ${isOwner(e)?`<div style="text-align:center"><button class="ghost" data-a="delEv">${delArm?'Toca otra vez para borrar el evento':'Borrar evento'}</button></div>`:''}`;
 }
 function viewTeam(e){
@@ -967,6 +968,62 @@ function joinSheet(pre){
 }
 function openOrg(id){cur=null;stopEvent();curOrg=id;orgTab='events';if(location.hash!=='#o-'+id)location.hash='o-'+id;render();scrollTo(0,0)}
 
+/* ---------- duplicar evento ---------- */
+// Only someone allowed to create events here can duplicate (org admin, or the event's admin if it has no organization).
+const canDup=e=>e.orgId?isOrgAdmin(orgOfEv(e)):isAdmin(e);
+const addDays=(d,n)=>{const x=new Date(d+'T12:00');x.setDate(x.getDate()+n);return x.toISOString().slice(0,10)};
+const dayDiff=(a,b)=>Math.round((new Date(b+'T12:00')-new Date(a+'T12:00'))/864e5);
+function dupSheet(){const e=ev();if(!e||!canDup(e))return;
+  const nextYear=e.date?addDays(e.date,364):'';
+  const its=Object.values(items),ts=Object.values(tasks);
+  const opt=(k,l,n,on=true)=>`<label class="chk"><input type="checkbox" id="dp-${k}" ${on?'checked':''}><span style="text-decoration:none;color:inherit">${l}${n!==undefined?` <span class="muted small">(${n})</span>`:''}</span></label>`;
+  sheet(`<div class="sh"><h2>Duplicar evento</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:4px 0 0">Copia de <b>${esc(e.name||'Evento')}</b></p>
+  <label for="dp-n">Nombre del evento nuevo</label><input id="dp-n" value="${esc(e.name||'')}">
+  <div class="two"><div><label for="dp-d">Fecha</label><input id="dp-d" type="date" value="${esc(nextYear)}"></div><div><label for="dp-t">Hora de inicio</label><input id="dp-t" type="time" value="${esc(e.time||'')}"></div></div>
+  <label>Qué copiar</label>
+  ${opt('acts','Guion: actividades, materiales, duración y costos',its.length)}
+  ${opt('people','Encargados y participantes')}
+  ${opt('tasks','Tareas de Sembrar, Servir y Agradecer',ts.length)}
+  ${opt('venue','Lugar, sonido y coordinador de piso')}
+  ${opt('team','Equipo y coordinadores del evento')}
+  <p class="muted small">Las tareas se copian sin marcar, con sus fechas corridas a la nueva fecha. No se copian la bitácora, las reuniones ni lo marcado como listo.</p>
+  <div class="err" id="dp-err"></div><div class="acts"><span></span><div class="r"><button class="pri" data-x="go">Duplicar</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=go]').onclick=async()=>{const name=$('#dp-n').value.trim();if(!name){$('#dp-err').textContent='Ponle un nombre al evento nuevo.';return}
+    const b=$('[data-x=go]');b.disabled=true;b.textContent='Duplicando…';
+    try{const id=await duplicateEvent(e,{name,date:$('#dp-d').value,time:$('#dp-t').value,acts:$('#dp-acts').checked,people:$('#dp-people').checked,tasks:$('#dp-tasks').checked,venue:$('#dp-venue').checked,team:$('#dp-team').checked},m=>{b.textContent=m});
+      closeSheet();openEvent(id)}
+    catch(err){console.error(err);b.disabled=false;b.textContent='Duplicar';$('#dp-err').textContent='No se pudo duplicar ('+(err.code||'error')+').'}};
+}
+async function duplicateEvent(src,o,progress){
+  const id=newId('events'),shift=src.date&&o.date?dayDiff(src.date,o.date):0;
+  const v=src.venue||{};
+  const venue=o.venue?{expected:v.expected??'',sound:v.sound||'',soundItems:v.soundItems||'',notes:v.notes||'',...(o.people||o.team?{coordPiso:v.coordPiso||'',soundOwner:v.soundOwner||''}:{})}:{};
+  const team=o.team||o.people?(src.team||[]):[{email:myEmail,name:user.displayName||myEmail}];
+  const members=[...new Set([myEmail,...(o.team||o.people?(src.members||[]):[])])];
+  const admins=[...new Set([myEmail,...(o.team?(src.admins||[]):[])])].slice(0,MAX_ADMINS);
+  const data={name:o.name,date:o.date||'',time:o.time||'',place:o.venue?(src.place||''):'',orgId:src.orgId||'',venue,log:{shoutouts:[]},order:[],
+    owner:user.uid,ownerEmail:myEmail,admins,members,team,created:Date.now(),copiedFrom:src.id};
+  progress&&progress('Creando evento…');
+  await setDoc(doc(db,'events',id),data);
+  const map={},bt=writeBatch(db);let n=0;
+  if(o.acts){const its=ordered();
+    for(const it of its){const nid=newId('events/'+id+'/items');map[it.id]=nid;
+      const {id:_,start:_s,ix:_i,cost,...rest}=it;
+      bt.set(doc(db,'events',id,'items',nid),{...rest,assignee:o.people?(it.assignee||''):'',crew:o.people?(it.crew||[]):[],checks:[],ready:false,created:Date.now()+(n++)});
+      if(!blank(cost))bt.set(doc(db,'events',id,'costs',nid),{cost})}
+    data.order=its.map(i=>map[i.id])}
+  if(o.tasks)for(const t of Object.values(tasks)){const nid=newId('events/'+id+'/tasks');const {id:_,...rest}=t;
+    bt.set(doc(db,'events',id,'tasks',nid),{...rest,done:false,doneBy:'',doneAt:0,assignee:o.people?(t.assignee||''):'',crew:o.people?(t.crew||[]):[],
+      itemId:t.itemId&&map[t.itemId]?map[t.itemId]:'',due:t.due&&shift?addDays(t.due,shift):(t.due||''),created:Date.now()+(n++)})}
+  progress&&progress('Copiando actividades y tareas…');
+  await bt.commit();
+  if(data.order.length)await updateDoc(doc(db,'events',id),{order:data.order});
+  events[id]={id,...data};syncIndex(events[id]);
+  return id;
+}
+
 /* ---------- account deletion (required by Google Play) ---------- */
 function confirmDelete(){
   const myOrgs=Object.values(orgs).filter(o=>o.owner===user.uid);
@@ -1049,6 +1106,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='unadmin'){setAdmin(b.dataset.em,false);render()}
   else if(a==='rmP'){removePerson(b.dataset.em);render()}
   else if(a==='copy'){try{await navigator.clipboard.writeText($('#lnk').value);b.textContent='Copiado'}catch(_){$('#lnk').select()}}
+  else if(a==='dupEv')dupSheet();
   else if(a==='delEv'){if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
     try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
