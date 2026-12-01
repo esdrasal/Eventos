@@ -428,13 +428,14 @@ function seedSheet(e,it,st='pre'){const L=STAGE_LOOK[st],T=LINK[st];
   <label for="sd-t">Qué hay que hacer</label><input id="sd-t" value="${esc(T.d+it.name)}">
   <label for="sd-d">Fecha límite</label><input id="sd-d" type="date" ${lim}>
   <label>Involucrados</label>${people.map((p,i)=>`<label class="chk"><input type="checkbox" data-sp="${i}" checked><span style="text-decoration:none;color:inherit">${esc(p.name)}${p.email===it.assignee?' <span class="muted small">(encargado)</span>':p.email?'':' <span class="muted small">(sin cuenta)</span>'}</span></label>`).join('')||'<p class="muted small">Esta actividad todavía no tiene encargado ni participantes.</p>'}
+  <label for="sd-c">Costo estimado ($)</label><input id="sd-c" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
   <label for="sd-n">Notas</label><textarea id="sd-n" placeholder="${st==='pre'?'Ej. sábado 10 am en el salón':'Ej. la silla es de la casa de Marta'}"></textarea>
   <div class="acts"><span></span><div class="r"><button class="pri" data-x="go" style="background:${L.c};border-color:${L.c}">${T.go}</button></div></div>`);
   $('[data-x=close]').onclick=()=>{closeSheet();editItem(it.id)};
   $('[data-x=go]').onclick=async()=>{const text=$('#sd-t').value.trim();if(!text)return;
     const sel=people.filter((p,i)=>$(`[data-sp="${i}"]`).checked);const lead=sel.find(p=>p.email===it.assignee);
     const id=newId('events/'+cur+'/tasks');
-    const t={text,stage:st,done:false,assignee:lead?it.assignee:'',crew:sel.filter(p=>p!==lead),itemId:it.id,due:$('#sd-d').value,notes:$('#sd-n').value.trim(),created:Date.now()};
+    const t={text,stage:st,done:false,assignee:lead?it.assignee:'',crew:sel.filter(p=>p!==lead),itemId:it.id,due:$('#sd-d').value,cost:$('#sd-c').value===''?'':Number($('#sd-c').value),notes:$('#sd-n').value.trim(),created:Date.now()};
     tasks[id]={id,...t};closeSheet();editItem(it.id);
     try{await setDoc(doc(db,tkPath(id)),t)}catch(err){console.error(err);delete tasks[id];setStatus('No se pudo crear')}};
 }
@@ -499,7 +500,7 @@ const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
 const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
 function taskRow(e,t,showStage,noWho){const late=!t.done&&t.due&&t.due<today();
   return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canTask(t)?'':'disabled'} aria-label="Listo">
-  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',t.itemId&&items[t.itemId]?'Actividad: '+esc(items[t.itemId].name):'',noWho?'':t.assignee?esc(pname(e,t.assignee)):'Sin encargado',(t.crew||[]).length?'con '+esc(t.crew.map(p=>p.name).join(', ')):'',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
+  <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',t.itemId&&items[t.itemId]?'Actividad: '+esc(items[t.itemId].name):'',noWho?'':t.assignee?esc(pname(e,t.assignee)):'Sin encargado',(t.crew||[]).length?'con '+esc(t.crew.map(p=>p.name).join(', ')):'',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',!blank(t.cost)?esc(money(t.cost)):'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
 function gcal(m,e){if(!m.date||!m.time)return'';const f=(d,mi)=>{const x=new Date(d+'T00:00');x.setMinutes(mi);const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`};
   const st=toMin(m.time),q=new URLSearchParams({action:'TEMPLATE',text:m.title||'Reunión',dates:f(m.date,st)+'/'+f(m.date,st+(Number(m.duration)||60)),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone,
     details:[e.name&&'Evento: '+e.name,m.notes].filter(Boolean).join('\n\n'),location:m.place||''});
@@ -510,8 +511,13 @@ function meetCard(e,m){const g=gcal(m,e);
   <div><h3>${esc(m.title||'Reunión')}</h3><div class="meta" style="white-space:normal">${esc([m.date&&fmtDate(m.date,{weekday:'long'}),m.time&&hhmm(toMin(m.time)),m.place].filter(Boolean).join(' · ')||'Falta fecha y hora')}</div>
   ${(m.attendees||[]).length?`<div class="meta" style="white-space:normal">Con ${esc(m.attendees.map(x=>pname(e,x)).join(', '))}</div>`:''}
   <div class="mbtns">${g?`<a class="btn" href="${esc(g)}" target="_blank" rel="noopener">${ic('cal')} Google Calendar</a>`:''}<a class="btn wa" href="https://wa.me/?text=${encodeURIComponent(meetText(m,e))}" target="_blank" rel="noopener">WhatsApp</a></div></div></div>`}
+// Costs per stage: tasks of each stage, plus the program's activities on Servir.
+const taskCost=st=>Object.values(tasks).filter(t=>stageOf(t)===st).reduce((s,t)=>s+(Number(t.cost)||0),0);
+const actCost=()=>Object.values(costs).reduce((s,c)=>s+(Number(c.cost)||0),0);
+const stageCost=st=>taskCost(st)+(st==='prod'?actCost():0);
 function stageHead(e,st){const when=st==='pre'?(e.date?'Hasta el '+dShort(e.date):'Antes del evento'):st==='prod'?(e.date?dShort(e.date):'El día del evento'):(e.date?'Después del '+dShort(e.date):'Después del evento');
-  return `<div class="sum"><span>${STAGES.find(x=>x[0]===st)[1]} · ${STAGE_HINT[st]}</span><span>${esc(when)}</span></div>`}
+  const c=isReader(e)?0:taskCost(st);
+  return `<div class="sum"><span>${STAGES.find(x=>x[0]===st)[1]} · ${STAGE_HINT[st]}</span><span>${esc(when)}</span>${c?`<span>${money(c)}</span>`:''}</div>`}
 function meetingsPanel(e){const admin=isAdmin(e);
   const ms=Object.values(meetings).sort((a,b)=>((a.date||'9999')+(a.time||'')).localeCompare((b.date||'9999')+(b.time||'')));
   const upM=ms.filter(m=>!m.date||m.date>=today()),pastM=ms.filter(m=>m.date&&m.date<today()).reverse();
@@ -551,9 +557,9 @@ function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(
   <label for="f-t.assignee">Encargado</label>${personSelect(e,'t.assignee',t.assignee,!admin)}
   ${t.itemId&&items[t.itemId]?`<p class="small" style="margin:10px 0 0">Para la actividad: <b>${esc(items[t.itemId].name)}</b></p>`:''}
   ${(t.crew||[]).length?`<p class="small" style="margin:6px 0 0">Involucrados: ${esc(t.crew.map(p=>p.name).join(', '))}</p>`:''}
-  ${field('t.due','Fecha límite',t.due,'date',!admin)}${field('t.notes','Notas',t.notes,'area',!can)}
+  <div class="two"><div>${field('t.due','Fecha límite',t.due,'date',!admin)}</div><div>${field('t.cost','Costo ($)',t.cost,'number',!can,'inputmode="decimal" min="0" step="0.01"')}</div></div>${field('t.notes','Notas',t.notes,'area',!can)}
   ${admin?`<div class="acts"><button class="ghost" data-x="del">Borrar tarea</button>${isOrgAdmin(orgOfEv(e))?'<button data-x="typ">Guardar como típica</button>':''}</div>`:''}`);
-  const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('t.'))return;const k=f.slice(2);if(k!=='notes'&&!admin)return;setTask(t,k,ev2.target.value);if(k==='assignee'&&ev2.target.value)addPerson(ev2.target.value,pname(e,ev2.target.value))};
+  const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('t.'))return;const k=f.slice(2);if(!['notes','cost'].includes(k)&&!admin)return;let v=ev2.target.value;if(k==='cost'&&v!=='')v=Number(v);setTask(t,k,v);if(k==='assignee'&&ev2.target.value)addPerson(ev2.target.value,pname(e,ev2.target.value))};
   $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
   $('[data-x=close]').onclick=closeSheet;
   if(admin)$('[data-x=del]').onclick=async()=>{delete tasks[id];closeSheet();await deleteDoc(doc(db,tkPath(id))).catch(console.error)};
@@ -629,11 +635,11 @@ function viewTeam(e){
   <div class="link"><input id="lnk" readonly value="${esc(link)}"><button data-a="copy">Copiar</button></div></div>`;
 }
 function viewLog(e){
-  const l=e.log||{},ro=!isAdmin(e),rd=isReader(e),planned=Object.values(costs).reduce((s,c)=>s+(Number(c.cost)||0),0),exp=e.venue?.expected;
+  const l=e.log||{},ro=!isAdmin(e),rd=isReader(e),planned=stageCost('pre')+stageCost('prod')+stageCost('post'),exp=e.venue?.expected;
   return `${ro?'<div class="note">Solo los coordinadores llenan la bitácora.</div>':''}
   <div class="panel"><h2>Asistencia real</h2><div class="two"><div>${field('log.kids','Niños',l.kids,'number',ro,'inputmode="numeric" min="0"')}</div><div>${field('log.volunteers','Voluntarios',l.volunteers,'number',ro,'inputmode="numeric" min="0"')}</div></div>
   <p class="muted small">${exp?`Esperados: ${esc(exp)} niños`:'Sin cantidad esperada registrada'}${l.kids&&exp?` · ${Math.round(l.kids/exp*100)}% de lo esperado`:''}</p>
-  ${rd?'':`${field('fin.realCost','Costo real ($)',finance.realCost,'number',ro,'inputmode="decimal" min="0" step="0.01"')}<p class="muted small">Planificado: ${money(planned)}</p>`}</div>
+  ${rd?'':`${field('fin.realCost','Costo real ($)',finance.realCost,'number',ro,'inputmode="decimal" min="0" step="0.01"')}<p class="muted small">Planificado: <b>${money(planned)}</b><br>${STAGES.map(([k,l])=>`${l} ${money(stageCost(k))}`).join(' · ')}${finance.realCost!==undefined&&finance.realCost!==''?` · Diferencia: ${money(Number(finance.realCost)-planned)}`:''}</p>`}</div>
   <div class="panel"><h2>Shoutouts</h2>
   ${(l.shoutouts||[]).map((s,i)=>`<div class="shout"><b>${esc(s.to)}</b><span style="flex:1">${esc(s.why)}</span>${ro?'':`<button class="ghost ib" data-a="delShout" data-i="${i}" aria-label="Quitar">×</button>`}</div>`).join('')||'<p class="muted small">Sin shoutouts todavía.</p>'}
   ${ro?'':`<div class="two"><div><label for="so-to">Para</label><input id="so-to" list="teamNames" placeholder="Nombre"><datalist id="teamNames">${(e.team||[]).map(p=>`<option value="${esc(p.name||p.email)}">`).join('')}</datalist></div><div><label for="so-why">Por qué</label><input id="so-why" placeholder="Ej. el drama salió increíble"></div></div>

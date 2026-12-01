@@ -16,6 +16,7 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 - Organización: nueva pestaña Tareas con las tareas típicas por etapa (empieza vacía). En un evento se cargan con un toque, y cualquier tarea se puede guardar como típica.
 - Se quitaron las sugerencias de tareas predefinidas.
 - Desde una actividad del día: botones "+ Sembrar" y "+ Agradecer" que crean una tarea previa o de cierre ligada a esa actividad, con su encargado y participantes como involucrados.
+- Costo en cada tarea (Sembrar, Servir, Agradecer), total por etapa y desglose en la bitácora. El encargado de la tarea puede anotar el costo.
 - Lo mío se ordena por etapa (Sembrar, Servir, Agradecer), cada una con su color e ícono; incluye las actividades donde participas.
 
 ## v1.2.0 (30 nov 2026)

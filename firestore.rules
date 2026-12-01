@@ -127,7 +127,7 @@ service cloud.firestore {
         allow create, delete: if signedIn() && evAdmin();
         allow update: if signedIn() && (evAdmin()
           || (resource.data.assignee == me()
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'notes'])));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'notes', 'cost'])));
       }
       match /meetings/{meetingId} {
         allow read: if signedIn() && seesMoney();
