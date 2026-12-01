@@ -192,10 +192,10 @@ const CATS={'Drama':'#d9468f','Alabanza':'#7c4dff','Historia bíblica':'#2f6fe0'
 // No built-in activities: each organization only sees the templates its own team creates.
 const BASE=[];
 const DETAILQ=[
-{k:'materials',q:'¿Qué materiales se van a usar?',ph:'Sepáralos con comas: silla, carteles, vestuario',t:'area'},
+{k:'materials',q:'¿Qué materiales se van a usar?',ph:'Sepáralos con comas: silla, carteles, vestuario',t:'area',na:1},
 {k:'duration',q:'¿Cuánto dura?',ph:'Minutos',t:'num',unit:'minutos'},
-{k:'cost',q:'¿Cuánto cuesta?',ph:'0.00',t:'num',unit:'dólares'},
-{k:'people',q:'¿Cuántas personas se necesitan?',ph:'Voluntarios o actores',t:'num'},
+{k:'cost',q:'¿Cuánto cuesta?',ph:'0.00',t:'num',unit:'dólares',na:1},
+{k:'people',q:'¿Cuántas personas se necesitan?',ph:'Voluntarios o actores',t:'num',na:1},
 {k:'notes',q:'¿Alguna nota?',ph:'Opcional',t:'area',opt:1}];
 const ITEMQ=[{k:'assignee',q:'¿Quién es el encargado?',t:'person'}].concat(DETAILQ);
 const EVQ=[
@@ -297,7 +297,10 @@ function curSeg(e){const ok=isReader(e)?['guion']:['guion','needs','day'];if(ok.
 function fmtDate(d,o){if(!d)return'';return new Date(d+'T12:00').toLocaleDateString('es-SV',o||{weekday:'long',day:'numeric',month:'long'})}
 function toMin(t){if(!t)return null;const[h,m]=t.split(':').map(Number);return h*60+m}
 function hhmm(m){m=((m%1440)+1440)%1440;let h=Math.floor(m/60),mm=String(m%60).padStart(2,'0'),ap=h<12?'am':'pm';h=h%12||12;return h+':'+mm+' '+ap}
-const missing=it=>NEED.filter(k=>!(k==='cost'&&isReader(ev()))&&blank(it[k]));
+// "No requiere" (it.na) means the field was answered on purpose, so it is not pending.
+const missing=it=>NEED.filter(k=>!(it.na||[]).includes(k)&&!(k==='cost'&&isReader(ev()))&&blank(it[k]));
+function naBox(it,k,ro){if(ro&&!(it.na||[]).includes(k))return'';return `<label class="chk" style="min-height:34px;border:0;font-size:14px"><input type="checkbox" data-na="${k}" ${(it.na||[]).includes(k)?'checked':''} ${ro?'disabled':''}><span style="text-decoration:none;color:inherit">No requiere</span></label>`}
+function markNA(it,k,on){const l=new Set(it.na||[]);on?l.add(k):l.delete(k);setIt(it,'na',[...l])}
 const evMissing=e=>['date','time','place','venue.expected','venue.sound','venue.coordPiso'].concat(e.venue?.sound==='Sí'?['venue.soundOwner','venue.soundItems']:[]).filter(k=>blank(getP(e,k)));
 const ppl=n=>n+(Number(n)===1?' persona':' personas');
 const money=n=>'$'+(Number(n)||0).toFixed(2);
@@ -596,7 +599,7 @@ function viewNeeds(e){
     return `<section class="need${it.ready?' ok':''}"><div class="top"><span class="tm">${it.start!=null?esc(hhmm(it.start)):'#'+(it.ix+1)}</span><h3>${esc(it.name)}</h3>
       <button class="readyb" data-a="ready" data-id="${esc(it.id)}" aria-pressed="${!!it.ready}" ${can?'':'disabled'}>${it.ready?'✓ Listo':'Marcar listo'}</button></div>
       <div class="who">${esc([pname(e,it.assignee)||'Sin encargado',it.people&&ppl(it.people),it.duration&&it.duration+' min'].filter(Boolean).join(' · '))}</div>
-      ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-chk="${esc(it.id)}" data-m="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||'<div class="small muted">Sin materiales anotados</div>'}
+      ${ms.map(m=>`<label class="chk${ch.includes(m)?' done':''}"><input type="checkbox" data-chk="${esc(it.id)}" data-m="${esc(m)}" ${ch.includes(m)?'checked':''} ${can?'':'disabled'}><span>${esc(m)}</span></label>`).join('')||`<div class="small muted">${(it.na||[]).includes('materials')?'No requiere materiales':'Sin materiales anotados'}</div>`}
       ${(it.crew||[]).length?`<div class="small" style="margin-top:6px"><b>Participan:</b> ${esc(it.crew.map(p=>p.name).join(', '))}${Number(it.people)>it.crew.length?` <span class="late">· faltan ${Number(it.people)-it.crew.length}</span>`:''}</div>`:''}
       ${it.notes?`<div class="small muted" style="margin-top:6px">Nota: ${esc(it.notes)}</div>`:''}</section>`}).join('')
   :'<div class="empty"><p class="muted">Todavía no hay actividades.</p></div>'}`;
@@ -648,7 +651,7 @@ function viewLog(e){
 }
 
 /* ---------- one-question-at-a-time wizard ---------- */
-function wizard({title,steps,get,set,done,team}){
+function wizard({title,steps,get,set,done,team,na}){
   let i=0;
   const draw=()=>{const s=steps[i],val=get(s.k);let inp;
     if(s.t==='area')inp=`<textarea id="wq" placeholder="${esc(s.ph||'')}">${esc(val??'')}</textarea>`;
@@ -661,7 +664,7 @@ function wizard({title,steps,get,set,done,team}){
     sheet(`<div class="sh"><span class="muted small">${esc(title)} · ${i+1} de ${steps.length}</span><button class="ghost" data-w="later">Terminar después</button></div>
     <div class="bar"><i style="width:${(i+1)/steps.length*100}%"></i></div>
     <div class="q">${esc(s.q)}</div>${s.unit?`<p class="muted small" style="margin:0 0 8px">En ${esc(s.unit)}</p>`:''}${s.hint?`<p class="muted small" style="margin:0 0 8px">${esc(s.hint)}</p>`:''}${inp}
-    <div class="acts">${i?'<button class="ghost" data-w="back">← Atrás</button>':'<span></span>'}<div class="r">${s.req?'':`<button data-w="skip">${s.opt?'Saltar':'No sé todavía'}</button>`}<button class="pri" data-w="next">${i===steps.length-1?'Listo':'Siguiente'}</button></div></div>`);
+    <div class="acts">${i?'<button class="ghost" data-w="back">← Atrás</button>':'<span></span>'}<div class="r">${s.na&&na?'<button data-w="na">No requiere</button>':''}${s.req?'':`<button data-w="skip">${s.opt?'Saltar':'No sé todavía'}</button>`}<button class="pri" data-w="next">${i===steps.length-1?'Listo':'Siguiente'}</button></div></div>`);
     const f=$('#wq');if(f&&matchMedia('(hover:hover)').matches)f.focus();
     $('#layer').querySelectorAll('input').forEach(x=>x.onkeydown=ev=>{if(ev.key==='Enter'){ev.preventDefault();go('next')}});
     $('#layer').querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{set(s.k,b.dataset.c);adv(1)});
@@ -679,6 +682,7 @@ function wizard({title,steps,get,set,done,team}){
   const ok=j=>!steps[j].when||steps[j].when();
   const adv=d=>{let j=i+d;while(j>=0&&j<steps.length&&!ok(j))j+=d;if(j<0)return;if(j>=steps.length){finish();return}i=j;draw()};
   const go=w=>{if(w==='skip'){adv(1);return}
+    if(w==='na'){na(steps[i].k);adv(1);return}
     if(!read(w))return;
     if(w==='later'){finish();return}
     adv(w==='back'?-1:1)};
@@ -823,14 +827,14 @@ async function addItem(tpl,isNew){
   try{await setDoc(doc(db,'events',e.id,'items',id),it)}catch(err){console.error(err);setStatus('No se pudo agregar');return}
   setEv('order',[...(e.order||[]),id]);
   const ref=items[id];
-  wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),team:()=>assignable(ev()),
+  wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),na:k=>markNA(ref,k,true),team:()=>assignable(ev()),
     done:()=>{if(isNew)learn(ref);render();setTimeout(()=>document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}),60)}});
 }
 function learn(it){const l=myCustom().map(c=>({...c})),c=l.find(x=>x.name===it.name&&x.cat===it.cat);if(c&&(c.duration!==it.duration||c.materials!==it.materials)){c.duration=it.duration;c.materials=it.materials;setCustom(l)}}
 function fillAll(){
   const e=ev(),admin=isAdmin(e)&&curTab(e)!=='mine';const todo=ordered().filter(i=>(admin||i.assignee===myEmail)&&missing(i).filter(k=>admin||k!=='assignee').length);let n=0;
   const nextOne=()=>{if(n>=todo.length){render();return}const it=todo[n++];
-    wizard({title:it.name,steps:(admin?ITEMQ:DETAILQ).filter(s=>missing(it).includes(s.k)),get:k=>it[k],set:(k,v)=>setIt(it,k,v),team:()=>assignable(ev()),done:()=>setTimeout(nextOne,0)})};
+    wizard({title:it.name,steps:(admin?ITEMQ:DETAILQ).filter(s=>missing(it).includes(s.k)),get:k=>it[k],set:(k,v)=>setIt(it,k,v),na:k=>markNA(it,k,true),team:()=>assignable(ev()),done:()=>setTimeout(nextOne,0)})};
   nextOne();
 }
 function editItem(id){
@@ -846,14 +850,14 @@ function editItem(id){
   sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="pri" data-x="close">Listo</button></div>
   ${!admin?'<div class="note" style="margin-top:10px">Esta actividad está a tu cargo. El nombre y el encargado los cambia un coordinador.</div>':''}
   ${field('i.name','Actividad',it.name,'text',roAll)}<label for="f-i.assignee">Encargado</label>${personSelect(e,'i.assignee',it.assignee,roAll)}
-  ${field('i.materials','Materiales (separados por comas)',it.materials,'area',roDet)}
-  <div class="two"><div>${field('i.duration','Duración (min)',it.duration,'number',roDet,'inputmode="numeric" min="0"')}</div><div>${field('i.cost','Costo ($)',it.cost,'number',roDet,'inputmode="decimal" min="0" step="0.01"')}</div></div>
-  ${field('i.people','Personas necesarias',it.people,'number',roDet,'inputmode="numeric" min="0"')}<div id="crewbox">${crewBlock(e,it,can)}</div>${field('i.notes','Notas',it.notes,'area',roDet)}
+  ${field('i.materials','Materiales (separados por comas)',it.materials,'area',roDet||(it.na||[]).includes('materials'))}${naBox(it,'materials',roDet)}
+  <div class="two"><div>${field('i.duration','Duración (min)',it.duration,'number',roDet,'inputmode="numeric" min="0"')}</div><div>${field('i.cost','Costo ($)',it.cost,'number',roDet||(it.na||[]).includes('cost'),'inputmode="decimal" min="0" step="0.01"')}${naBox(it,'cost',roDet)}</div></div>
+  ${field('i.people','Personas necesarias',it.people,'number',roDet||(it.na||[]).includes('people'),'inputmode="numeric" min="0"')}${naBox(it,'people',roDet)}<div id="crewbox">${crewBlock(e,it,can)}</div>${field('i.notes','Notas',it.notes,'area',roDet)}
   ${seedBlock(e,it)}
   ${admin?'<div class="acts"><button class="ghost" data-x="del">Quitar del programa</button><button data-x="dup">Duplicar</button></div>':''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('i.'))return;let v=ev2.target.value;if(ev2.target.type==='number'&&v!=='')v=Number(v);
     const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v));if(k==='people'){const b=$('#crewbox');if(b)b.innerHTML=crewBlock(e,it,true)}};
-  $('#layer').oninput=ev2=>{if(ev2.target.id!=='crn')onCh(ev2)};$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
+  $('#layer').oninput=ev2=>{if(ev2.target.id!=='crn'&&!ev2.target.dataset.na)onCh(ev2)};$('#layer').onchange=ev2=>{if(ev2.target.dataset.na){markNA(it,ev2.target.dataset.na,ev2.target.checked);const sc=$('.sheet')?.scrollTop;editItem(id);const sh=$('.sheet');if(sh)sh.scrollTop=sc;return}if(ev2.target.tagName==='SELECT')onCh(ev2)};
   bindCrew(e,it);bindSeed(e,it);
   $('[data-x=close]').onclick=closeSheet;
   if(admin){
