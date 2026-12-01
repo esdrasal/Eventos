@@ -158,6 +158,7 @@ details>summary{cursor:pointer;font-weight:800;padding:8px 0;color:var(--soft)}
 .live .next .k{font-size:12.5px;font-weight:800;color:var(--soft);text-transform:uppercase;letter-spacing:.05em}
 .live .ctl{display:grid;grid-template-columns:auto 1fr;gap:8px;margin:4px 0 12px}.live .ctl .pri{min-height:58px;font-size:19px}.live .ctl button:first-child{min-width:58px;font-size:26px}
 .live .later{text-align:left}.live .later div{display:flex;gap:10px;padding:7px 2px;border-bottom:1px solid var(--line);font-size:15px}.live .later b{flex:1;font-weight:700}.live .later span{color:var(--soft);white-space:nowrap}
+.live .later .cur{background:color-mix(in srgb,var(--acc) 14%,transparent);border-radius:10px;padding:7px 8px;margin:0 -6px;border-bottom-color:transparent}.live .later .cur span{color:var(--acc);font-weight:800}
 .live .done-i{opacity:.55;text-decoration:line-through}
 .livebar{display:flex;align-items:center;gap:8px;width:100%;text-align:left;background:color-mix(in srgb,#e5383b 12%,var(--card));border:0;border-radius:14px;padding:10px 12px;margin:0 0 10px;font-weight:800;font-size:14.5px}
 .livebar i{width:9px;height:9px;border-radius:50%;background:#e5383b;animation:pulse 1.4s infinite;flex:none}.livebar span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.livebar b{color:#e5383b;white-space:nowrap}
@@ -617,7 +618,7 @@ function viewLive(e){
     ${late!=null&&Math.abs(late)>=3&&can?`<div class="small" style="margin-top:8px;font-weight:800;color:${late>0?'var(--warn)':'var(--minec)'}">Empezó ${minsTxt(Math.abs(late))} ${late>0?'tarde':'antes'} del horario</div>`:''}</div>
     ${nx?`<div class="next"><div class="k">Sigue · ${left!=null&&left<=0?'ya':'en '+esc(eta[0])}</div><h3>${esc(nx.name)}</h3><div class="who small">${esc([pname(e,nx.assignee)||'Sin encargado',nx.materials].filter(Boolean).join(' · '))}</div>${nx.assignee===myEmail?'<div class="me">Prepárate, sigues tú</div>':''}</div>`:'<div class="next"><div class="k">Es la última actividad</div></div>'}
     ${can?`<div class="ctl"><button data-a="livePrev" ${ix?'':'disabled'} aria-label="Anterior">‹</button><button class="pri" data-a="liveNext">${nx?'Siguiente: '+esc(nx.name):'Terminar el programa'}</button></div>`:''}
-    <div class="later">${list.slice(0,ix).map(x=>row(x,'x')).join('')}${list.slice(ix+2).map((x,k)=>row(x,'en '+eta[k+1])).join('')}</div></div>`;
+    <div class="later">${list.map((x,k)=>k<ix?row(x,'x'):k===ix?`<div class="cur"><b>${esc(x.name)}</b><span>Ahora</span></div>`:row(x,k===ix+1&&left!=null&&left<=0?'ya':'en '+eta[k-ix-1])).join('')}</div></div>`;
 }
 function liveSet(v){setEv('live',v);render()}
 function liveTicker(){clearInterval(liveTick);liveTick=null;
