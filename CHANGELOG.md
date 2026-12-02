@@ -10,8 +10,11 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.5.3 (2 dic 2026)
 - El coordinador de piso puede agregar tareas en Sembrar, Servir y Agradecer (escribiéndolas, desde las típicas o desde una actividad). No puede editarlas ni borrarlas.
-- Reglas: el coordinador de piso puede crear tareas. Hay que publicarlas en Firebase; son compatibles con la versión principal.
+- Reglas: el coordinador de piso puede crear tareas. Hay que publicarlas en Firebase.
 
 ## v1.5.2 (2 dic 2026)
 - El coordinador de piso puede cambiar el orden del guion arrastrando desde ⋮⋮ (no puede agregar ni quitar actividades).
