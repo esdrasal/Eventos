@@ -10,7 +10,12 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- El coordinador de piso puede cambiar el orden del guion arrastrando desde ⋮⋮ (no puede agregar ni quitar actividades).
+- Reglas: el coordinador de piso puede cambiar `order` del evento (ya incluidas, compatibles con la versión principal).
+
+## v1.5.1 (2 dic 2026)
+- El coordinador de piso puede anotar y corregir los materiales de cualquier actividad.
+- Reglas: el coordinador de piso puede cambiar `materials` y `na` de una actividad, y mover el programa en vivo (`live`). Hay que publicarlas en Firebase para que funcione "Empezar el programa".
 
 ## v1.5.0 (1 dic 2026)
 - En vivo: pantalla para el día del evento con la actividad actual, cuánto tiempo le queda, quién sigue y el resto del programa. Coordinadores y coordinador de piso pasan a la siguiente; todos lo ven al instante. Avisa "Te toca a ti" y "Prepárate, sigues tú". La pantalla no se apaga mientras está abierta.

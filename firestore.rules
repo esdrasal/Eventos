@@ -87,10 +87,10 @@ service cloud.firestore {
         || liveEdit()
       );
 
-      // Floor coordinator runs the live view: moves to the next activity.
+      // Floor coordinator runs the live view (moves to the next activity) and can reorder the program.
       function liveEdit() {
         return resource.data.get('venue', {}).get('coordPiso', '') == me()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['live']);
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['live', 'order']);
       }
 
       // Sound person edits the sound list and ticks it; floor coordinator only ticks.
@@ -115,7 +115,7 @@ service cloud.firestore {
                    .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready', 'crew', 'na']))
           || (ev().get('venue', {}).get('coordPiso', '') == me()
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['checks', 'ready']))
+                   .hasOnly(['checks', 'ready', 'materials', 'na']))
         );
       }
 

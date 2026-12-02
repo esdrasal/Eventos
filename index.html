@@ -966,9 +966,10 @@ function editItem(id){
     sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="ghost" data-x="close">Cerrar</button></div>
     <div class="q">${esc(it.name)}</div>
     <p class="muted" style="margin:0 0 10px">${esc([it.start!=null&&hhmm(it.start),it.duration&&it.duration+' min',pname(e,it.assignee)||'Sin encargado',crewLabel(it),!rd&&!blank(it.cost)&&money(it.cost)].filter(Boolean).join(' · '))}</p>
-    ${ms.length?`<h3>Materiales</h3><ul style="margin:6px 0 12px;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
+    ${isPiso(e)?field('i.materials','Materiales (separados por comas)',it.materials,'area',false):ms.length?`<h3>Materiales</h3><ul style="margin:6px 0 12px;padding-left:20px">${ms.map(m=>`<li>${esc(m)}</li>`).join('')}</ul>`:''}
     ${(it.crew||[]).length||it.people?`<div style="margin-bottom:10px">${crewBlock(e,it,false)}</div>`:''}${seedBlock(e,it)}${!rd&&notesOf(it.id).length?`<h3 style="margin-top:12px">Apuntes en vivo</h3>${notesOf(it.id).map(n=>noteRow(e,n)).join('')}`:''}
     ${it.notes?`<h3>Notas</h3><p style="margin:6px 0">${esc(it.notes)}</p>`:''}`);
+    if(isPiso(e))$('#layer').oninput=ev2=>{if(ev2.target.dataset.f==='i.materials'){setIt(it,'materials',ev2.target.value);if((it.na||[]).includes('materials'))markNA(it,'materials',false)}};
     $('[data-x=close]').onclick=closeSheet;bindSeed(e,it);return}
   sheet(`<div class="sh"><span class="chip" style="--c:${CATS[it.cat]||'var(--acc2)'};margin:0">${esc(it.cat)}</span><button class="pri" data-x="close">Listo</button></div>
   ${!admin?'<div class="note" style="margin-top:10px">Esta actividad está a tu cargo. El nombre y el encargado los cambia un coordinador.</div>':''}
