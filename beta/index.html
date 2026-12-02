@@ -466,8 +466,8 @@ const LINK={pre:{t:'Sembrar antes',b:'+ Sembrar',h:'Ensayos, compras o preparaci
   post:{t:'Agradecer después',b:'+ Agradecer',h:'Guardar, devolver o recoger lo que esta actividad usó, y agradecer a quien ayudó.',d:'Recoger y guardar: ',go:'Crear en Agradecer'}};
 function seedBlock(e,it){return ['pre','post'].map(st=>{const L=STAGE_LOOK[st],T=LINK[st];
   const ts=Object.values(tasks).filter(t=>t.itemId===it.id&&stageOf(t)===st).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
-  if(!ts.length&&!isAdmin(e))return'';
-  return `<div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:10px"><div class="sh"><h3 style="color:${L.c};display:flex;align-items:center;gap:6px"><span style="width:20px;display:inline-grid">${ic(L.i)}</span>${T.t}</h3>${isAdmin(e)?`<button data-seed="${st}" style="min-height:36px;font-size:13px;white-space:nowrap;flex:none">${T.b}</button>`:''}</div>
+  if(!ts.length&&!canAddTask(e))return'';
+  return `<div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:10px"><div class="sh"><h3 style="color:${L.c};display:flex;align-items:center;gap:6px"><span style="width:20px;display:inline-grid">${ic(L.i)}</span>${T.t}</h3>${canAddTask(e)?`<button data-seed="${st}" style="min-height:36px;font-size:13px;white-space:nowrap;flex:none">${T.b}</button>`:''}</div>
   ${ts.map(t=>`<div class="small" style="padding:4px 0">${t.done?'✓':'○'} <b>${esc(t.text)}</b>${t.due?` · ${esc(dShort(t.due))}`:''}</div>`).join('')||`<p class="muted small" style="margin:4px 0 0">${T.h}</p>`}</div>`}).join('')}
 function bindSeed(e,it){$('#layer').querySelectorAll('[data-seed]').forEach(b=>b.onclick=()=>seedSheet(e,it,b.dataset.seed))}
 function seedSheet(e,it,st='pre'){const L=STAGE_LOOK[st],T=LINK[st];
@@ -550,6 +550,8 @@ const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmai
 const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
 // Floor coordinator can tick any task done, not edit it.
 const canDone=t=>canTask(t)||isPiso(ev());
+// Coordinators and the floor coordinator add tasks.
+const canAddTask=e=>isAdmin(e)||isPiso(e);
 const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
 function taskRow(e,t,showStage,noWho){const late=!t.done&&t.due&&t.due<today();
   return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canDone(t)?'':'disabled'} aria-label="Listo">
@@ -578,7 +580,7 @@ function meetingsPanel(e){const admin=isAdmin(e);
     ${upM.map(m=>meetCard(e,m)).join('')||`<p class="muted small" style="margin:6px 0 0">${admin?'Agenda una reunión de planificación con tu equipo.':'No hay reuniones agendadas.'}</p>`}
     ${pastM.length?`<details><summary>Reuniones pasadas (${pastM.length})</summary>${pastM.map(m=>meetCard(e,m)).join('')}</details>`:''}</div>`}
 function tasksPanel(e,st){
-  const admin=isAdmin(e),all=Object.values(tasks).filter(t=>stageOf(t)===st);
+  const admin=isAdmin(e),add=canAddTask(e),all=Object.values(tasks).filter(t=>stageOf(t)===st);
   const open=all.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||(a.created||0)-(b.created||0));
   const done=all.filter(t=>t.done).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0));
   const have=new Set(all.map(t=>t.text.toLowerCase()));
@@ -587,9 +589,9 @@ function tasksPanel(e,st){
   const empty={pre:'Anota lo que hay que hacer antes del evento y ve marcándolo.',prod:'Lo que se hace el mismo día antes de empezar: montaje, sonido, recibir a la gente.',post:'Lo que queda después: limpieza, traslados, devolver lo prestado, rendir cuentas.'}[st];
   return `<div class="panel"><h2>${STAGE_TASKS[st]}</h2>
     ${all.length?`<div class="muted small">${done.length} de ${all.length} listos</div><div class="prog"><i style="width:${Math.round(done.length/all.length*100)}%"></i></div>`:''}
-    ${admin?`<div class="addrow"><input id="newTask-${st}" data-s="${st}" placeholder="${ph}" enterkeyhint="done"><button class="pri" data-a="addTask" data-s="${st}">Agregar</button></div>
+    ${add?`<div class="addrow"><input id="newTask-${st}" data-s="${st}" placeholder="${ph}" enterkeyhint="done"><button class="pri" data-a="addTask" data-s="${st}">Agregar</button></div>
     ${tpl.length?`<div class="chips">${tpl.slice(0,8).map(x=>`<button data-a="tplTask" data-s="${st}" data-v="${esc(x.text)}">+ ${esc(x.text)}</button>`).join('')}${tpl.length>1?`<button data-a="tplAll" data-s="${st}">Cargar las ${tpl.length} típicas</button>`:''}</div>`:''}`:''}
-    ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${admin?empty:'No hay tareas todavía.'}</p>`)}
+    ${open.map(t=>taskRow(e,t)).join('')||(all.length?'<p class="muted small">Todo listo.</p>':`<p class="muted small">${add?empty:'No hay tareas todavía.'}</p>`)}
     ${done.length?`<details><summary>Completadas (${done.length})</summary>${done.map(t=>taskRow(e,t)).join('')}</details>`:''}</div>`;
 }
 /* ---------- en vivo ---------- */

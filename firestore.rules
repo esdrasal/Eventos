@@ -131,7 +131,11 @@ service cloud.firestore {
       // To-dos and meetings: only the team sees them.
       match /tasks/{taskId} {
         allow read: if signedIn() && seesMoney();
-        allow create, delete: if signedIn() && evAdmin();
+        allow create: if signedIn() && (evAdmin()
+          // Floor coordinator adds tasks, not yet done.
+          || (ev().get('venue', {}).get('coordPiso', '') == me()
+              && request.resource.data.get('done', false) == false));
+        allow delete: if signedIn() && evAdmin();
         allow update: if signedIn() && (evAdmin()
           || (resource.data.assignee == me()
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt', 'notes', 'cost']))
