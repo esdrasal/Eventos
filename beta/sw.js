@@ -1,6 +1,6 @@
 // Keeps the app shell and its libraries on the phone so it opens without signal.
 // Data comes from Firebase, which keeps its own copy on the phone.
-const CACHE = 'eventos-beta-10';
+const CACHE = 'eventos-beta-11';
 const SHELL = ['./', './index.html', './manifest.webmanifest', '../icons/icon-192.png', '../icons/icon-512.png'];
 // Libraries and fonts the page loads from other sites: fixed versions, safe to keep.
 const STATIC = ['www.gstatic.com', 'fonts.googleapis.com', 'fonts.gstatic.com', 'cdnjs.cloudflare.com'];

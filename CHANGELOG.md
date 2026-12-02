@@ -12,6 +12,8 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 ## Beta (sin publicar)
 - El coordinador de piso puede cambiar el orden del guion arrastrando desde ⋮⋮ (no puede agregar ni quitar actividades).
 - Reglas: el coordinador de piso puede cambiar `order` del evento (ya incluidas, compatibles con la versión principal).
+- El coordinador de piso puede marcar como listas las tareas de Sembrar, Servir y Agradecer (no puede editarlas).
+- Reglas: el coordinador de piso puede cambiar `done`, `doneBy` y `doneAt` de una tarea. Hay que publicarlas en Firebase; son compatibles con la versión principal.
 
 ## v1.5.1 (2 dic 2026)
 - El coordinador de piso puede anotar y corregir los materiales de cualquier actividad.
