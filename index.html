@@ -524,7 +524,7 @@ function viewSchedule(e,onlyMine){
   const shown=onlyMine?all.filter(i=>i.assignee===myEmail):all;
   const scope=admin&&!onlyMine?all:all.filter(i=>i.assignee===myEmail);
   const pendN=scope.reduce((s,i)=>s+missing(i).filter(k=>admin||k!=='assignee').length,0);
-  const drag=admin&&!onlyMine;
+  const drag=(admin||isPiso(e))&&!onlyMine;
   const snd=onlyMine&&isSound(e);
   const myT=onlyMine?Object.values(tasks).filter(t=>!t.done&&t.assignee===myEmail).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')):[];
   const head=onlyMine?`<div class="sum"><span>${shown.length} ${shown.length===1?'actividad':'actividades'} a tu cargo</span>${snd?'<span>Sonido</span>':''}${myT.length?`<span>${myT.length} ${myT.length===1?'pendiente':'pendientes'}</span>`:''}</div>
@@ -548,9 +548,11 @@ const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmai
 
 /* ---------- tareas y reuniones ---------- */
 const canTask=t=>isAdmin(ev())||(t.assignee&&t.assignee===myEmail);
+// Floor coordinator can tick any task done, not edit it.
+const canDone=t=>canTask(t)||isPiso(ev());
 const dShort=d=>fmtDate(d,{weekday:'short',day:'numeric',month:'short'});
 function taskRow(e,t,showStage,noWho){const late=!t.done&&t.due&&t.due<today();
-  return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canTask(t)?'':'disabled'} aria-label="Listo">
+  return `<div class="task${t.done?' done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} ${canDone(t)?'':'disabled'} aria-label="Listo">
   <div class="tx" data-a="editTask" data-id="${esc(t.id)}"><b>${esc(t.text)}</b><div class="meta">${[showStage?`<b style="display:inline;font-weight:800">${STAGES.find(x=>x[0]===stageOf(t))[1]}</b>`:'',t.itemId&&items[t.itemId]?'Actividad: '+esc(items[t.itemId].name):'',noWho?'':t.assignee?esc(pname(e,t.assignee)):'Sin encargado',(t.crew||[]).length?'con '+esc(t.crew.map(p=>p.name).join(', ')):'',t.due?`<span class="${late?'late':''}">${late?'Venció':'Para'} ${esc(dShort(t.due))}</span>`:'',!blank(t.cost)?esc(money(t.cost)):'',t.notes?'Con notas':''].filter(Boolean).join(' · ')}</div></div></div>`}
 function gcal(m,e){if(!m.date||!m.time)return'';const f=(d,mi)=>{const x=new Date(d+'T00:00');x.setMinutes(mi);const p=n=>String(n).padStart(2,'0');return `${x.getFullYear()}${p(x.getMonth()+1)}${p(x.getDate())}T${p(x.getHours())}${p(x.getMinutes())}00`};
   const st=toMin(m.time),q=new URLSearchParams({action:'TEMPLATE',text:m.title||'Reunión',dates:f(m.date,st)+'/'+f(m.date,st+(Number(m.duration)||60)),ctz:Intl.DateTimeFormat().resolvedOptions().timeZone,
@@ -1250,7 +1252,7 @@ $('#app').addEventListener('input',e=>{if(e.target.id==='noteIn')noteDraft=e.tar
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.dataset.ot){e.preventDefault();otAdd(e.target.dataset.ot)}if(e.key==='Enter'&&e.target.id==='noteIn'){e.preventDefault();$('[data-a=addNote]')?.click()}if(e.key==='Enter'&&e.target.id.startsWith('newTask-')){e.preventDefault();addTask(e.target.value,e.target.dataset.s);e.target.value=''}});
 $('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){const o=orgs[curOrg];o.name=e.target.value;queue('orgs/'+curOrg,{name:o.name});if(o.code)queue('codes/'+o.code,{name:o.name});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
-  if(s.dataset.task){const t=tasks[s.dataset.task];if(!t||!canTask(t))return;t.done=s.checked;queue(tkPath(t.id),{done:t.done,doneBy:t.done?myEmail:'',doneAt:t.done?Date.now():0});render();return}
+  if(s.dataset.task){const t=tasks[s.dataset.task];if(!t||!canDone(t))return;t.done=s.checked;queue(tkPath(t.id),{done:t.done,doneBy:t.done?myEmail:'',doneAt:t.done?Date.now():0});render();return}
   if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
   if(!ev()||!isAdmin(ev()))return;
