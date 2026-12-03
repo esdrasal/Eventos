@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.5.4 (2 dic 2026)
 - El coordinador de piso ve las pestañas en el mismo orden que los coordinadores (Sembrar, Servir, Agradecer, Detalles). Sigue abriendo en Servir.
 - El lector ya no ve la pestaña Bitácora (Agradecer): solo Programa y Lugar.
 - El debrief (qué salió bien, qué mejorar, para la próxima vez) ahora es privado del equipo. En eventos anteriores se mueve solo la primera vez que un coordinador abre el evento en esta versión; desde ese momento la versión principal lo muestra vacío hasta publicar.

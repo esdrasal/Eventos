@@ -299,6 +299,13 @@ function setCustom(arr){const o=cur?orgOfEv(ev()):orgs[curOrg];if(o){o.custom=ar
 function setIt(it,k,v){it[k]=v;if(items[it.id]&&items[it.id]!==it&&k!=='cost')items[it.id][k]=v;
   if(k==='cost'){costs[it.id]={cost:v};const p='events/'+cur+'/costs/'+it.id;asSet[p]=1;queue(p,{cost:v});return}queue(itPath(cur,it.id),{[k]:v})}
 function setFin(k,v){finance[k]=v;const p='events/'+cur+'/private/finance';asSet[p]=1;queue(p,{[k]:v})}
+// Debrief (good / improve / next) is private: it lives with the finance doc, which readers never receive.
+const DEBRIEF=['good','improve','next'];
+const debrief=k=>finance[k]??ev()?.log?.[k]??'';
+// Older events kept the debrief in the event doc, which anyone with the link can read: a coordinator opening one moves it.
+const movedDebrief=new Set();
+function moveDebrief(e){if(!e||e.id!==cur||!isAdmin(e)||movedDebrief.has(e.id))return;const l=e.log||{},ks=DEBRIEF.filter(k=>l[k]);if(!ks.length)return;movedDebrief.add(e.id);
+  ks.forEach(k=>{if(finance[k]==null||finance[k]==='')setFin(k,l[k]);setEv('log.'+k,'')})}
 function overlay(path,data){const p=pend[path];if(p)for(const k in p)setP(data,k,p[k]);return data}
 
 /* ---------- roles ---------- */
@@ -326,9 +333,9 @@ const STAGE_HINT={pre:'Lo que se prepara antes',prod:'El día del evento',post:'
 const stageOf=t=>t.stage||'pre';
 function tabsFor(e){const r=myRole(e);
   if(r==='admin')return[['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
-  if(r==='piso')return[['prod','Servir','list'],['pre','Sembrar','seed'],['post','Agradecer','heart'],['details','Detalles','place']];
+  if(r==='piso')return[['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
   if(r==='enc')return[['mine','Lo mío','me'],['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
-  return[['prod','Programa','list'],['details','Lugar','place'],['post','Bitácora','log']]}
+  return[['prod','Programa','list'],['details','Lugar','place']]}
 // Opens on the stage that matches the date: before → Pre, that day → Producción, after → Post.
 function stageByDate(e){if(!e.date)return'pre';const d=today();return d<e.date?'pre':d===e.date?'prod':'post'}
 function curTab(e){const t=tabsFor(e);if(t.some(x=>x[0]===tab))return tab;const r=myRole(e);
@@ -644,7 +651,7 @@ const canNote=e=>!isReader(e);
 const canDelNote=(e,n)=>isAdmin(e)||n.by===myEmail;
 const atTime=ms=>{const d=new Date(ms);return hhmm(d.getHours()*60+d.getMinutes())};
 function noteRow(e,n,tools){return `<div class="lnote"><span>${kindIc(n.kind)||'·'}</span><div class="tx">${esc(n.text)}<span class="by">${esc(n.name||n.by)} · ${esc(atTime(n.at))}</span></div>
-  ${tools&&isAdmin(e)&&n.kind==='star'&&!(e.log?.shoutouts||[]).some(x=>x.why===n.text)?`<button class="mini" data-a="noteShout" data-id="${esc(n.id)}">→ Shoutout</button>`:''}${tools&&isAdmin(e)&&n.kind==='warn'&&!(e.log?.improve||'').includes(n.text)?`<button class="mini" data-a="noteImprove" data-id="${esc(n.id)}">→ Mejorar</button>`:''}
+  ${tools&&isAdmin(e)&&n.kind==='star'&&!(e.log?.shoutouts||[]).some(x=>x.why===n.text)?`<button class="mini" data-a="noteShout" data-id="${esc(n.id)}">→ Shoutout</button>`:''}${tools&&isAdmin(e)&&n.kind==='warn'&&!debrief('improve').includes(n.text)?`<button class="mini" data-a="noteImprove" data-id="${esc(n.id)}">→ Mejorar</button>`:''}
   ${canDelNote(e,n)?`<button class="ghost ib" data-a="delNote" data-id="${esc(n.id)}" aria-label="Borrar apunte">×</button>`:''}</div>`}
 function notesBox(e,it,other){const ns=notesOf(it.id);
   return `<div class="notes"><div class="k">${other?'Apunte sobre otra actividad':'Apuntes'}${other?'<button class="ghost" data-a="noteBack">Volver a la actual</button>':''}</div>
@@ -776,7 +783,7 @@ function viewLog(e){
   ${(l.shoutouts||[]).map((s,i)=>`<div class="shout"><b>${esc(s.to)}</b><span style="flex:1">${esc(s.why)}</span>${ro?'':`<button class="ghost ib" data-a="delShout" data-i="${i}" aria-label="Quitar">×</button>`}</div>`).join('')||'<p class="muted small">Sin shoutouts todavía.</p>'}
   ${ro?'':`<div class="two"><div><label for="so-to">Para</label><input id="so-to" list="teamNames" placeholder="Nombre"><datalist id="teamNames">${(e.team||[]).map(p=>`<option value="${esc(p.name||p.email)}">`).join('')}</datalist></div><div><label for="so-why">Por qué</label><input id="so-why" placeholder="Ej. el drama salió increíble"></div></div>
   <button style="margin-top:12px;width:100%" data-a="addShout">+ Agregar shoutout</button>`}</div>
-  <div class="panel"><h2>Debrief</h2>${field('log.good','¿Qué salió bien?',l.good,'area',ro)}${field('log.improve','¿Qué mejorar?',l.improve,'area',ro)}${field('log.next','Para la próxima vez',l.next,'area',ro)}</div>`;
+  <div class="panel"><h2>Debrief</h2><p class="muted small" style="margin:4px 0 0">Solo lo ve el equipo.</p>${field('fin.good','¿Qué salió bien?',debrief('good'),'area',ro)}${field('fin.improve','¿Qué mejorar?',debrief('improve'),'area',ro)}${field('fin.next','Para la próxima vez',debrief('next'),'area',ro)}</div>`;
 }
 
 /* ---------- one-question-at-a-time wizard ---------- */
@@ -1216,7 +1223,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='addNote'){addNote(b.dataset.id)}
   else if(a==='delNote'){const id=b.dataset.id;delete lnotes[id];render();bg(deleteDoc(doc(db,'events',cur,'livenotes',id)),'No se pudo borrar el apunte')}
   else if(a==='noteShout'){const n=lnotes[b.dataset.id];if(!n)return;const it=items[n.itemId];setEv('log.shoutouts',[...(ev().log?.shoutouts||[]),{to:pname(ev(),it?.assignee)||'',why:n.text}]);render()}
-  else if(a==='noteImprove'){const n=lnotes[b.dataset.id];if(!n)return;const it=items[n.itemId],cur0=ev().log?.improve||'';setEv('log.improve',(cur0?cur0+'\n':'')+(it?it.name+': ':'')+n.text);render()}
+  else if(a==='noteImprove'){const n=lnotes[b.dataset.id];if(!n)return;const it=items[n.itemId],cur0=debrief('improve');setFin('improve',(cur0?cur0+'\n':'')+(it?it.name+': ':'')+n.text);render()}
   else if(a==='liveReset'){liveSet({})}
   else if(a==='liveGoPost'){liveOn=false;keepAwake(false);tab='post';render();scrollTo(0,0)}
   else if(a==='back'){const E=cur&&ev();if(E&&E.orgId&&orgs[E.orgId])openOrg(E.orgId);else{curOrg=null;cur=null;history.replaceState(null,'',location.pathname);stopEvent();render();scrollTo(0,0)}}
@@ -1279,7 +1286,7 @@ function checkMoney(){
   const live=(sub,set)=>onSnapshot(collection(db,'events',id,sub),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/'+sub+'/'+d.id,{id:d.id,...d.data()})});set(n);if(!$('#layer').innerHTML)render()},()=>set({}));
   unsubTasks=live('tasks',n=>tasks=n);unsubMeet=live('meetings',n=>meetings=n);unsubNotes=live('livenotes',n=>lnotes=n);
   unsubCosts=onSnapshot(collection(db,'events',id,'costs'),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/costs/'+d.id,{...d.data()})});costs=n;if(!$('#layer').innerHTML)render()},()=>{costs={}});
-  unsubFin=onSnapshot(doc(db,'events',id,'private','finance'),d=>{finance=overlay('events/'+id+'/private/finance',{...(d.data()||{})});if(!$('#layer').innerHTML)render()},()=>{finance={}});
+  unsubFin=onSnapshot(doc(db,'events',id,'private','finance'),d=>{finance=overlay('events/'+id+'/private/finance',{...(d.data()||{})});if(!d.metadata.fromCache)moveDebrief(ev());if(!$('#layer').innerHTML)render()},()=>{finance={}});
 }
 // Events opened as a reader are remembered in your list.
 function remember(e){const v=(catalog.visited||[]).filter(x=>x.id!==e.id);const item={id:e.id,name:e.name||'',date:e.date||'',place:e.place||''};
