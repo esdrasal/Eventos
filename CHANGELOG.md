@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- Actividades: los administradores pueden eliminar una categoría. Si tiene actividades, eligen a qué categoría pasan; las que ya están en el programa de un evento no cambian.
 
 ## v1.5.4 (2 dic 2026)
 - El coordinador de piso ve las pestañas en el mismo orden que los coordinadores (Sembrar, Servir, Agradecer, Detalles). Sigue abriendo en Servir.
