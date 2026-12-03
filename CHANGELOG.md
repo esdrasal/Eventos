@@ -4,10 +4,10 @@ Cómo publicamos:
 
 1. Cada cambio se prueba primero en el simulador local.
 2. Se sube a **beta**: https://esdrasal.github.io/Eventos/beta/. Usa los **datos reales**, así que se prueba con cuidado.
-3. Cuando Esdras lo aprueba, se pasa a la versión principal (`/Eventos/`), que es la que abre la app de Play, y se guarda una rama de respaldo (`release/v1.1.0`, etc.).
+3. Cuando Esdras lo aprueba, se pasa a la versión principal (`/Eventos/`), que es la que abre la app de Play, con `./publicar.sh 1.5.4 "resumen"`. El script copia beta, sube la caché, mueve estas notas de Beta a la versión nueva, guarda la rama de respaldo (`release/v1.5.4`) y hace push.
 4. Si algo sale mal, se vuelve a la rama `release/` anterior.
 
-Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez.
+Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
 _Nada por ahora._
