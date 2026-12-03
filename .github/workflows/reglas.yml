@@ -1,0 +1,31 @@
+# Publishes firestore.rules to Firebase whenever a push to main changes it.
+# Needs the secret FIREBASE_SERVICE_ACCOUNT: the JSON key of a service account
+# with the roles "Firebase Rules Admin" and "Service Usage Consumer".
+name: Publicar reglas de Firestore
+
+on:
+  push:
+    branches: [main]
+    paths: [firestore.rules, firebase.json]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: firestore-rules
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Guardar la clave de la cuenta de servicio
+        env:
+          SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Publicar reglas
+        env:
+          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/sa.json
+        run: npx --yes firebase-tools deploy --only firestore:rules --project eventos-f53a3 --non-interactive
