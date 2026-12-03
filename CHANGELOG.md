@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- El coordinador de piso ve las pestañas en el mismo orden que los coordinadores (Sembrar, Servir, Agradecer, Detalles). Sigue abriendo en Servir.
 
 ## v1.5.3 (2 dic 2026)
 - El coordinador de piso puede agregar tareas en Sembrar, Servir y Agradecer (escribiéndolas, desde las típicas o desde una actividad). No puede editarlas ni borrarlas.

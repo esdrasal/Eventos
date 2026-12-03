@@ -326,7 +326,7 @@ const STAGE_HINT={pre:'Lo que se prepara antes',prod:'El día del evento',post:'
 const stageOf=t=>t.stage||'pre';
 function tabsFor(e){const r=myRole(e);
   if(r==='admin')return[['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
-  if(r==='piso')return[['prod','Servir','list'],['pre','Sembrar','seed'],['post','Agradecer','heart'],['details','Detalles','place']];
+  if(r==='piso')return[['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
   if(r==='enc')return[['mine','Lo mío','me'],['pre','Sembrar','seed'],['prod','Servir','list'],['post','Agradecer','heart'],['details','Detalles','place']];
   return[['prod','Programa','list'],['details','Lugar','place'],['post','Bitácora','log']]}
 // Opens on the stage that matches the date: before → Pre, that day → Producción, after → Post.
