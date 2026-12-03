@@ -11,6 +11,8 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 
 ## Beta (sin publicar)
 - El coordinador de piso ve las pestañas en el mismo orden que los coordinadores (Sembrar, Servir, Agradecer, Detalles). Sigue abriendo en Servir.
+- El lector ya no ve la pestaña Bitácora (Agradecer): solo Programa y Lugar.
+- El debrief (qué salió bien, qué mejorar, para la próxima vez) ahora es privado del equipo. En eventos anteriores se mueve solo la primera vez que un coordinador abre el evento en esta versión; desde ese momento la versión principal lo muestra vacío hasta publicar.
 
 ## v1.5.3 (2 dic 2026)
 - El coordinador de piso puede agregar tareas en Sembrar, Servir y Agradecer (escribiéndolas, desde las típicas o desde una actividad). No puede editarlas ni borrarlas.
