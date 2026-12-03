@@ -295,6 +295,8 @@ function setEv(k,v){const e=ev();setP(e,k,v);queue(evPath(e.id),{[k]:v});if(['na
 function syncIndex(e,removed){const o=orgOfEv(e);if(!o)return;const arr=(o.events||[]).filter(x=>x.id!==e.id);
   if(!removed)arr.push({id:e.id,name:e.name||'',date:e.date||'',time:e.time||'',place:e.place||''});o.events=arr;queue('orgs/'+o.id,{events:arr})}
 const myCustom=()=>{const o=cur?orgOfEv(ev()):orgs[curOrg];return o?(o.custom||(o.custom=[])):(catalog.custom||(catalog.custom=[]))};
+// Categories offered: the built-in ones the organization has not removed, plus any that its activities use.
+const catList=(o,custom)=>{const hid=o?.hiddenCats||[],l=custom||o?.custom||[];return [...new Set(Object.keys(CATS).filter(c=>!hid.includes(c)).concat(l.map(x=>x.cat)))]};
 function setCustom(arr){const o=cur?orgOfEv(ev()):orgs[curOrg];if(o){o.custom=arr;queue('orgs/'+o.id,{custom:arr})}else{catalog.custom=arr;setDoc(doc(db,'users',user.uid),{custom:arr},{merge:true}).catch(console.error)}}
 function setIt(it,k,v){it[k]=v;if(items[it.id]&&items[it.id]!==it&&k!=='cost')items[it.id][k]=v;
   if(k==='cost'){costs[it.id]={cost:v};const p='events/'+cur+'/costs/'+it.id;asSet[p]=1;queue(p,{cost:v});return}queue(itPath(cur,it.id),{[k]:v})}
@@ -896,16 +898,16 @@ function otAdd(st){const o=orgs[curOrg],i=$('#ot-'+st),v=i?.value.trim();if(!o||
   if(!l.some(x=>x.stage===st&&x.text.toLowerCase()===v.toLowerCase())){l.push({stage:st,text:v});o.tasksTpl=l;queue('orgs/'+o.id,{tasksTpl:l})}render();setTimeout(()=>$('#ot-'+st)?.focus(),0)}
 function viewOrgActs(o,admin){
   const l=(o.custom||[]).map((x,i)=>({...x,i}));
-  const cats=[...new Set(Object.keys(CATS).concat(l.map(x=>x.cat)))];
+  const cats=catList(o);
   return `<div class="panel"><h2>Actividades</h2><p class="muted small" style="margin:4px 0 0">Plantillas de esta organización: aparecen al armar el programa de cualquier evento. Solo las ve tu organización.</p>
   <div class="mbtns" style="margin-top:10px">${admin?'<button data-a="tplImp">Importar lista</button>':''}${l.length?'<button data-a="tplExp">Exportar lista</button>':''}</div></div>
-  ${l.length?cats.map(c=>{const xs=l.filter(x=>x.cat===c);return `<div class="panel"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)} <span class="muted small" style="font-weight:600">· ${xs.length}</span></h3>
+  ${l.length?cats.map(c=>{const xs=l.filter(x=>x.cat===c);return `<div class="panel"><div class="sh"><h3 style="color:${CATS[c]||'var(--acc2)'}">${esc(c)} <span class="muted small" style="font-weight:600">· ${xs.length}</span></h3>${admin?`<button class="ghost" data-a="catDel" data-c="${esc(c)}" style="min-height:32px;font-size:13px;flex:none">Eliminar</button>`:''}</div>
     ${xs.length?xs.map(x=>`<div class="task" ${admin?`data-a="tplEdit" data-i="${x.i}" style="cursor:pointer"`:''}><div class="tx"><b>${esc(x.name)}</b><div class="meta">${esc([x.duration&&x.duration+' min',x.materials].filter(Boolean).join(' · ')||'Sin detalles')}</div></div>${admin?'<span class="muted">›</span>':''}</div>`).join('')
     :'<p class="muted small" style="margin:6px 0 0">Sin actividades en esta categoría.</p>'}</div>`}).join('')
   :`<div class="empty"><h2>Sin actividades todavía</h2><p class="muted">${admin?'Toca + para crear una, o importa una lista. También se guardan solas cuando creas una actividad nueva dentro de un evento.':'Los administradores las agregan aquí.'}</p></div>`}`;
 }
 function tplEdit(i){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const isNew=i<0;const x=isNew?{cat:'',name:'',duration:'',materials:''}:{...(o.custom||[])[i]};
-  const catOpts=[...new Set(Object.keys(CATS).concat((o.custom||[]).map(c=>c.cat)))];
+  const catOpts=catList(o);
   sheet(`<div class="sh"><h2>${isNew?'Nueva actividad':'Editar actividad'}</h2><button class="ghost" data-x="close">Cerrar</button></div>
   <label for="te-n">Nombre</label><input id="te-n" value="${esc(x.name)}" placeholder="Ej. Drama del hijo pródigo">
   <label for="te-c">Categoría</label><input id="te-c" list="te-cl" value="${esc(x.cat)}" placeholder="Elige o escribe una nueva"><datalist id="te-cl">${catOpts.map(c=>`<option value="${esc(c)}">`).join('')}</datalist>
@@ -920,6 +922,24 @@ function tplEdit(i){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const isNe
     if(l.some((y,j)=>j!==i&&y.name.toLowerCase()===n.toLowerCase()&&y.cat.toLowerCase()===c.toLowerCase())){$('#te-err').textContent='Ya existe una actividad con ese nombre en esa categoría.';return}
     if(isNew)l.push(v);else l[i]=v;setCustom(l);closeSheet()};
   if(!isNew){let arm=false;$('[data-x=del]').onclick=()=>{if(!arm){arm=true;$('[data-x=del]').textContent='Toca otra vez para borrar';return}const l=[...(o.custom||[])];l.splice(i,1);setCustom(l);closeSheet()}}
+}
+// Removes a category from the organization: its activities move to another one; built-in ones stay hidden.
+// Activities already in an event's program keep their category.
+function catDel(c){const o=orgs[curOrg];if(!o||!isOrgAdmin(o))return;const xs=(o.custom||[]).filter(x=>x.cat===c),others=catList(o).filter(x=>x!==c);
+  sheet(`<div class="sh"><h2>Eliminar "${esc(c)}"</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  ${xs.length?`<label for="cd-to">Mover sus ${xs.length} ${xs.length===1?'actividad':'actividades'} a</label><input id="cd-to" list="cd-l" placeholder="Elige o escribe una categoría"><datalist id="cd-l">${others.map(x=>`<option value="${esc(x)}">`).join('')}</datalist>`
+    :'<p class="muted" style="margin:8px 0 0">No tiene actividades.</p>'}
+  <p class="muted small" style="margin:10px 0 0">Las actividades que ya están en el programa de un evento no cambian.</p>
+  <div class="err" id="cd-err"></div>
+  <div class="acts"><span></span><div class="r"><button class="pri" data-x="go" style="background:#c2410c;border-color:#c2410c">Eliminar categoría</button></div></div>`);
+  $('[data-x=close]').onclick=closeSheet;
+  $('[data-x=go]').onclick=()=>{let l=[...(o.custom||[])];
+    if(xs.length){const to=$('#cd-to').value.trim();if(!to||to.toLowerCase()===c.toLowerCase()){$('#cd-err').textContent='Elige a qué categoría pasan las actividades.';return}
+      const t=others.find(x=>x.toLowerCase()===to.toLowerCase())||to,has=new Set(l.filter(x=>x.cat===t).map(x=>x.name.toLowerCase()));
+      // An activity already in the target category with the same name is kept once.
+      l=l.filter(x=>x.cat!==c||!has.has(x.name.toLowerCase())).map(x=>x.cat===c?{...x,cat:t}:x);setCustom(l)}
+    if(CATS[c]&&!(o.hiddenCats||[]).includes(c)){o.hiddenCats=[...(o.hiddenCats||[]),c];queue('orgs/'+o.id,{hiddenCats:o.hiddenCats})}
+    closeSheet();render()};
 }
 // Same format as import, so the list can be pasted into another organization.
 function exportTemplates(){const o=orgs[curOrg];if(!o)return;
@@ -949,7 +969,7 @@ function createCustom(name){
   const o={name,cat:''};
   wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[
     {k:'name',q:'¿Cómo se llama la actividad?',ph:'Ej. Drama del hijo pródigo',req:1},
-    {k:'cat',q:'¿En qué categoría va?',t:'select',opts:[...new Set(Object.keys(CATS).concat(myCustom().map(c=>c.cat)))],ph:'Elige o escribe una nueva',req:1}],
+    {k:'cat',q:'¿En qué categoría va?',t:'select',opts:catList(cur?orgOfEv(ev()):orgs[curOrg],myCustom()),ph:'Elige o escribe una nueva',req:1}],
     done:()=>{if(!o.name||!o.cat)return;const tpl={name:o.name,cat:o.cat,duration:'',materials:''};
       if(!myCustom().some(c=>c.name===tpl.name&&c.cat===tpl.cat))setCustom([...myCustom(),tpl]);
       addItem(tpl,true)}});
@@ -1206,6 +1226,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='orgEditP')orgEditPerson(b.dataset.em);
   else if(a==='tplNew')tplEdit(-1);
   else if(a==='tplEdit')tplEdit(+b.dataset.i);
+  else if(a==='catDel')catDel(b.dataset.c);
   else if(a==='tplImp')importTemplates();
   else if(a==='tplExp')exportTemplates();
   else if(a==='otAdd')otAdd(b.dataset.s);

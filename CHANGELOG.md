@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.5.5 (2 dic 2026)
 - Actividades: los administradores pueden eliminar una categoría. Si tiene actividades, eligen a qué categoría pasan; las que ya están en el programa de un evento no cambian.
 
 ## v1.5.4 (2 dic 2026)
