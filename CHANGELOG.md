@@ -11,6 +11,7 @@ Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la v
 
 ## Beta (sin publicar)
 - Programa: botón "Enviar programa por WhatsApp" en el Guion. Arma una sola imagen con la hora, la actividad, el encargado y los participantes de cada una (más coordinador de piso y sonido). Se comparte directo, se descarga o se envía como texto.
+- Al crear o agregar una actividad hay un botón Cancelar. Si ya estaba en el programa, la quita (y quita la plantilla si se acababa de crear). Antes había que terminar el asistente.
 
 ## v1.5.5 (2 dic 2026)
 - Actividades: los administradores pueden eliminar una categoría. Si tiene actividades, eligen a qué categoría pasan; las que ya están en el programa de un evento no cambian.
