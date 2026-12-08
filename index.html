@@ -683,7 +683,57 @@ function viewProd(e,seg){
   const r=isReader(e),dayN=Object.values(tasks).filter(t=>stageOf(t)==='prod'&&!t.done).length;
   const segs=r?'':`<div class="seg" style="margin:4px 0 12px">${[['guion','Guion'],['needs','Necesidades'],['day','Tareas del día'+(dayN?` (${dayN})`:'')]].map(([k,l])=>`<button aria-pressed="${seg===k}" data-a="seg" data-v="${k}">${l}</button>`).join('')}</div>`;
   const go=ordered().length?`<button class="golive" data-a="liveOpen">● ${liveRunning(e)?'Ver en vivo':'En vivo'}</button>`:'';
-  return segs+(seg==='guion'&&!liveRunning(e)?go:'')+(seg==='needs'?viewNeeds(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
+  const wa=ordered().length?`<button class="btn wa" style="width:100%;margin:0 0 12px" data-a="shareProg">Enviar programa por WhatsApp</button>`:'';
+  return segs+(seg==='guion'&&!liveRunning(e)?go:'')+(seg==='guion'?wa:'')+(seg==='needs'?viewNeeds(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
+}
+/* ---------- compartir el programa: una imagen (o texto) con encargados y participantes ---------- */
+function progRows(e){return ordered().map(it=>({time:it.start!=null?hhmm(it.start):'#'+(it.ix+1),name:it.name||'Actividad',dur:it.duration?it.duration+' min':'',
+  boss:pname(e,it.assignee),crew:(it.crew||[]).map(p=>p.name||pname(e,p.email)).filter(Boolean)}))}
+function progSub(e){return [e.date&&fmtDate(e.date),e.time&&hhmm(toMin(e.time)),e.place].filter(Boolean).join(' · ')}
+function progExtra(e){const v=e.venue||{};return [v.coordPiso&&'Coordinador de piso: '+pname(e,v.coordPiso),v.sound==='Sí'&&v.soundOwner&&'Sonido: '+pname(e,v.soundOwner)].filter(Boolean)}
+function progText(e){const rows=progRows(e);
+  return [`*${e.name||'Programa'}*`,progSub(e),'',...rows.map(r=>[`*${r.time}* · ${r.name}${r.dur?` (${r.dur})`:''}`,`Encargado: ${r.boss||'por definir'}`,r.crew.length?`Participantes: ${r.crew.join(', ')}`:null,''].filter(x=>x!=null).join('\n')),...progExtra(e)].join('\n').trim()}
+async function progImage(e){
+  try{await Promise.all(['800 40px "Baloo 2"','700 40px "Baloo 2"','700 28px Nunito','600 28px Nunito'].map(f=>document.fonts.load(f)))}catch(_){}
+  const W=1080,P=56,TW=200,rows=progRows(e),extra=progExtra(e),sub=progSub(e);
+  const C={bg:'#fff6dc',card:'#ffffff',ink:'#1f1a4d',soft:'#6b6690',line:'#eadcb4',acc:'#ff6b1a'};
+  const D='"Baloo 2",Nunito,sans-serif',N='Nunito,system-ui,sans-serif';
+  const wrap=(x,t,w)=>{const out=[];for(const para of String(t).split('\n')){let l='';for(const wd of para.split(/\s+/)){const s=l?l+' '+wd:wd;if(l&&x.measureText(s).width>w){out.push(l);l=wd}else l=s}out.push(l)}return out};
+  // Un solo recorrido sirve para medir (draw=false) y para dibujar.
+  const lay=(x,draw)=>{let y=0;const txt=(t,f,c,X,Y)=>{if(draw){x.font=f;x.fillStyle=c;x.fillText(t,X,Y)}};
+    x.font=`800 58px ${D}`;const tl=wrap(x,e.name||'Programa',W-2*P);x.font=`600 30px ${N}`;const sl=sub?wrap(x,sub,W-2*P):[];
+    const hh=P+tl.length*64+(sl.length?12+sl.length*40:0)+P*.7;
+    if(draw){x.fillStyle=C.acc;x.fillRect(0,0,W,hh)}
+    y=P+48;tl.forEach(l=>{x.font=`800 58px ${D}`;txt(l,x.font,'#fff',P,y);y+=64});
+    if(sl.length){y+=4;sl.forEach(l=>{txt(l,`600 30px ${N}`,'#fff',P,y);y+=40})}
+    y=hh+30;const cw=W-2*P-TW-40;
+    rows.forEach((r,i)=>{const top=y;x.font=`700 40px ${D}`;const nl=wrap(x,r.name,cw);x.font=`600 28px ${N}`;
+      const bl=wrap(x,'Encargado: '+(r.boss||'por definir'),cw),cl=r.crew.length?wrap(x,'Participantes: '+r.crew.join(', '),cw):[];
+      const h=58+nl.length*46+(bl.length+cl.length)*38;
+      if(draw){x.fillStyle=C.card;x.beginPath();x.roundRect(P-16,top,W-2*P+32,h,22);x.fill();x.strokeStyle=C.line;x.lineWidth=2;x.stroke()}
+      let yy=top+28+34;txt(r.time,`800 38px ${D}`,C.acc,P+8,yy);if(r.dur)txt(r.dur,`600 26px ${N}`,C.soft,P+8,yy+36);
+      const X=P+TW+16;nl.forEach((l,j)=>{if(j)yy+=46;txt(l,`700 40px ${D}`,C.ink,X,yy)});yy+=4;
+      bl.forEach((l,j)=>{yy+=38;txt(l,`${j?600:700} 28px ${N}`,C.ink,X,yy)});
+      cl.forEach(l=>{yy+=38;txt(l,`600 28px ${N}`,C.soft,X,yy)});
+      y=top+h+16});
+    if(extra.length){y+=10;extra.forEach(l=>{x.font=`700 28px ${N}`;wrap(x,l,W-2*P).forEach(z=>{y+=38;txt(z,x.font,C.ink,P,y)})});y+=10}
+    return y+P*.6};
+  const m=document.createElement('canvas').getContext('2d'),H=Math.ceil(lay(m,false));
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const x=cv.getContext('2d');x.fillStyle=C.bg;x.fillRect(0,0,W,H);lay(x,true);
+  return new Promise(ok=>cv.toBlob(ok,'image/png'))}
+async function shareProg(){const e=ev();if(!e||!ordered().length)return;
+  const blob=await progImage(e);if(!blob){netToast('No se pudo crear la imagen.');return}
+  const fname=((e.name||'programa').normalize('NFD').replace(/[^\w]+/g,'-').replace(/^-|-$/g,'').toLowerCase()||'programa')+'.png';
+  const file=new File([blob],fname,{type:'image/png'}),url=URL.createObjectURL(blob),txt=progText(e);
+  const canFile=!!navigator.canShare?.({files:[file]});
+  sheet(`<div class="sh"><h2>Enviar programa</h2><button class="ghost" data-x="close">Cerrar</button></div>
+  <p class="muted small" style="margin:6px 0 10px">Una sola imagen con la hora, el encargado y los participantes de cada actividad.</p>
+  <img src="${url}" alt="Programa de ${esc(e.name||'el evento')}" style="width:100%;border-radius:14px;border:2px solid var(--line);display:block">
+  <div style="display:grid;gap:8px;margin-top:14px">${canFile?'<button class="btn wa" data-x="share">Compartir imagen (WhatsApp)</button>':''}
+  <a class="btn${canFile?'':' wa'}" href="${url}" download="${esc(fname)}">Descargar imagen</a>
+  <a class="btn" href="https://wa.me/?text=${encodeURIComponent(txt)}" target="_blank" rel="noopener">Enviar como texto</a></div>`);
+  $('[data-x=close]').onclick=()=>{URL.revokeObjectURL(url);closeSheet()};
+  if(canFile)$('[data-x=share]').onclick=()=>navigator.share({files:[file],title:e.name||'Programa'}).catch(()=>{});
 }
 function viewPost(e){return (isReader(e)?'':stageHead(e,'post')+tasksPanel(e,'post')+liveNotesPanel(e))+viewLog(e)}
 const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
@@ -789,7 +839,7 @@ function viewLog(e){
 }
 
 /* ---------- one-question-at-a-time wizard ---------- */
-function wizard({title,steps,get,set,done,team,na}){
+function wizard({title,steps,get,set,done,team,na,cancel,noLater}){
   let i=0;
   const draw=()=>{const s=steps[i],val=get(s.k);let inp;
     if(s.t==='area')inp=`<textarea id="wq" placeholder="${esc(s.ph||'')}">${esc(val??'')}</textarea>`;
@@ -799,7 +849,7 @@ function wizard({title,steps,get,set,done,team,na}){
       <div class="two"><div><label for="wn">Nombre</label><input id="wn" placeholder="Ej. María"></div><div><label for="we">Gmail</label><input id="we" type="email" inputmode="email" autocapitalize="off" placeholder="maria@gmail.com"></div></div><div class="err" id="werr"></div>`}
     else inp=`<input id="wq" type="${s.t==='num'?'number':s.t||'text'}" ${s.t==='num'?'inputmode="decimal" min="0" step="any"':''} value="${esc(val??'')}" placeholder="${esc(s.ph||'')}">`;
     if(s.chips)inp+=`<div class="chips">${SOUND.map(c=>`<button data-chip="${esc(c)}">+ ${esc(c)}</button>`).join('')}</div>`;
-    sheet(`<div class="sh"><span class="muted small">${esc(title)} · ${i+1} de ${steps.length}</span><button class="ghost" data-w="later">Terminar después</button></div>
+    sheet(`<div class="sh"><span class="muted small">${esc(title)} · ${i+1} de ${steps.length}</span><div style="display:flex;gap:6px">${cancel?'<button class="ghost" data-w="cancel">Cancelar</button>':''}${noLater?'':'<button class="ghost" data-w="later">Terminar después</button>'}</div></div>
     <div class="bar"><i style="width:${(i+1)/steps.length*100}%"></i></div>
     <div class="q">${esc(s.q)}</div>${s.unit?`<p class="muted small" style="margin:0 0 8px">En ${esc(s.unit)}</p>`:''}${s.hint?`<p class="muted small" style="margin:0 0 8px">${esc(s.hint)}</p>`:''}${inp}
     <div class="acts">${i?'<button class="ghost" data-w="back">← Atrás</button>':'<span></span>'}<div class="r">${s.na&&na?'<button data-w="na">No requiere</button>':''}${s.req?'':`<button data-w="skip">${s.opt?'Saltar':'No sé todavía'}</button>`}<button class="pri" data-w="next">${i===steps.length-1?'Listo':'Siguiente'}</button></div></div>`);
@@ -819,7 +869,8 @@ function wizard({title,steps,get,set,done,team,na}){
   const finish=()=>{closeSheet();done&&done()};
   const ok=j=>!steps[j].when||steps[j].when();
   const adv=d=>{let j=i+d;while(j>=0&&j<steps.length&&!ok(j))j+=d;if(j<0)return;if(j>=steps.length){finish();return}i=j;draw()};
-  const go=w=>{if(w==='skip'){adv(1);return}
+  const go=w=>{if(w==='cancel'){cancel();return}
+    if(w==='skip'){adv(1);return}
     if(w==='na'){na(steps[i].k);adv(1);return}
     if(!read(w))return;
     if(w==='later'){finish();return}
@@ -967,21 +1018,25 @@ function importTemplates(){
 }
 function createCustom(name){
   const o={name,cat:''};
-  wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],steps:[
+  wizard({title:'Nueva actividad',get:k=>o[k],set:(k,v)=>o[k]=v,team:()=>[],cancel:closeSheet,noLater:1,steps:[
     {k:'name',q:'¿Cómo se llama la actividad?',ph:'Ej. Drama del hijo pródigo',req:1},
     {k:'cat',q:'¿En qué categoría va?',t:'select',opts:catList(cur?orgOfEv(ev()):orgs[curOrg],myCustom()),ph:'Elige o escribe una nueva',req:1}],
     done:()=>{if(!o.name||!o.cat)return;const tpl={name:o.name,cat:o.cat,duration:'',materials:''};
-      if(!myCustom().some(c=>c.name===tpl.name&&c.cat===tpl.cat))setCustom([...myCustom(),tpl]);
-      addItem(tpl,true)}});
+      const added=!myCustom().some(c=>c.name===tpl.name&&c.cat===tpl.cat);if(added)setCustom([...myCustom(),tpl]);
+      addItem(tpl,true,added?()=>setCustom(myCustom().filter(c=>!(c.name===tpl.name&&c.cat===tpl.cat))):null)}});
 }
-async function addItem(tpl,isNew){
+async function addItem(tpl,isNew,undoTpl){
   const e=ev(),id=newId('events/'+e.id+'/items');
   const it={name:tpl.name,cat:tpl.cat,assignee:'',materials:tpl.materials||'',duration:tpl.duration||'',people:'',notes:'',checks:[],ready:false,created:Date.now()};
   items[id]={id,...it};
   bg(setDoc(doc(db,'events',e.id,'items',id),it),'No se pudo agregar');
   setEv('order',[...(e.order||[]),id]);
   const ref=items[id];
-  wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),na:k=>markNA(ref,k,true),team:()=>assignable(ev()),
+  // Cancelar: la actividad recién agregada sale del programa (y la plantilla, si se acaba de crear).
+  const cancel=()=>{const E=ev();delete items[id];delete costs[id];for(const p of [itPath(E.id,id),'events/'+E.id+'/costs/'+id]){clearTimeout(timers[p]);delete pend[p]}
+    setEv('order',(E.order||[]).filter(x=>x!==id));undoTpl&&undoTpl();closeSheet();
+    deleteDoc(doc(db,'events',E.id,'costs',id)).catch(()=>{});deleteDoc(doc(db,'events',E.id,'items',id)).catch(console.error)};
+  wizard({title:it.name,steps:ITEMQ,get:k=>ref[k],set:(k,v)=>setIt(ref,k,v),na:k=>markNA(ref,k,true),team:()=>assignable(ev()),cancel,
     done:()=>{if(isNew)learn(ref);render();setTimeout(()=>document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({block:'center',behavior:'smooth'}),60)}});
 }
 function learn(it){const l=myCustom().map(c=>({...c})),c=l.find(x=>x.name===it.name&&x.cat===it.cat);if(c&&(c.duration!==it.duration||c.materials!==it.materials)){c.duration=it.duration;c.materials=it.materials;setCustom(l)}}
@@ -1234,6 +1289,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='orgRm'){orgRemove(b.dataset.em);render()}
   else if(a==='orgAddP'){const n=$('#np-name').value.trim(),em=low($('#np-email').value);if(!okEmail(em)){$('#npErr').textContent='Escribe un Gmail válido.';return}orgAdd(em,n||em.split('@')[0]);render()}
   else if(a==='back'&&liveOn){liveOn=false;noteFor=null;keepAwake(false);render();scrollTo(0,0)}
+  else if(a==='shareProg')shareProg();
   else if(a==='liveOpen'){liveOn=true;keepAwake(true);render();scrollTo(0,0)}
   else if(a==='liveStart'){const l=ordered();if(l.length)liveSet({id:l[0].id,at:Date.now()})}
   else if(a==='liveNext'){const l=ordered(),i=l.findIndex(x=>x.id===ev().live?.id);liveSet(l[i+1]?{id:l[i+1].id,at:Date.now()}:{done:true,at:Date.now()})}

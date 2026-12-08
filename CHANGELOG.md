@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.5.6 (7 dic 2026)
 - Programa: botón "Enviar programa por WhatsApp" en el Guion. Arma una sola imagen con la hora, la actividad, el encargado y los participantes de cada una (más coordinador de piso y sonido). Se comparte directo, se descarga o se envía como texto.
 - Al crear o agregar una actividad hay un botón Cancelar. Si ya estaba en el programa, la quita (y quita la plantilla si se acababa de crear). Antes había que terminar el asistente.
 
