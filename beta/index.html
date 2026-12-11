@@ -275,6 +275,7 @@ const ic=(n,fill)=>`<svg viewBox="0 0 24 24" fill="${fill?'currentColor':'none'}
 const getP=(o,p)=>p.split('.').reduce((a,k)=>a==null?undefined:a[k],o);
 const setP=(o,p,v)=>{const ks=p.split('.');let a=o;ks.slice(0,-1).forEach(k=>{a=a[k]=a[k]||{}});a[ks.at(-1)]=v};
 
+let expenses={},unsubExp=null;
 let tasks={},meetings={},unsubTasks=null,unsubMeet=null,lnotes={},unsubNotes=null,noteFor=null,noteKind='',noteDraft='';
 let orgs={},orgsLoaded=false,curOrg=null,orgTab='events',unsubOrgs=null;
 let user=null,myEmail='',events={},items={},catalog={custom:[]},cur=null,tab=null,sortable=null,pendingRender=false,delArm=false,loaded=false,menuOpen=false;
@@ -736,6 +737,44 @@ async function shareProg(){const e=ev();if(!e||!ordered().length)return;
   if(canFile)$('[data-x=share]').onclick=()=>navigator.share({files:[file],title:e.name||'Programa'}).catch(()=>{});
 }
 function viewPost(e){return (isReader(e)?'':stageHead(e,'post')+tasksPanel(e,'post')+liveNotesPanel(e))+viewLog(e)}
+
+/* ---------- gastos: lo que de verdad se gastó; solo coordinadores lo anotan ---------- */
+const exPath=id=>'events/'+cur+'/expenses/'+id;
+const spent=link=>Object.values(expenses).filter(x=>link===undefined||x.link===link).reduce((s,x)=>s+(Number(x.amount)||0),0);
+function linkName(l){if(!l)return'';const [k,id]=[l[0],l.slice(2)];return k==='i'?(items[id]?'Actividad: '+(items[id].name||'Actividad'):''):(tasks[id]?'Tarea: '+tasks[id].text:'')}
+function spentLine(l,plan){const n=Object.values(expenses).filter(x=>x.link===l).length;if(!n)return'';const s=spent(l);
+  return `<p class="small" style="margin:10px 0 0">Gastado: <b>${money(s)}</b>${!blank(plan)?` de ${money(plan)} planificado`:''} <span class="muted">(${n} ${n===1?'gasto':'gastos'})</span></p>`}
+function expRow(e,x){const owe=x.paidBy&&!x.reimbursed;
+  return `<div class="task" data-a="editExp" data-id="${esc(x.id)}" style="cursor:pointer"><div class="tx"><b>${esc(x.text||'Gasto')}</b><div class="meta">${esc([x.date&&dShort(x.date),linkName(x.link),x.paidBy?'Pagó '+pname(e,x.paidBy):'Caja del evento'].filter(Boolean).join(' · '))}${owe?' · <span class="late">Por reembolsar</span>':x.paidBy?' · Reembolsado':''}</div></div><b style="white-space:nowrap">${money(x.amount)}</b></div>`}
+function viewExpenses(e){const admin=isAdmin(e),xs=Object.values(expenses).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.created||0)-(a.created||0));
+  const planned=stageCost('pre')+stageCost('prod')+stageCost('post'),tot=spent();
+  const owed={};xs.filter(x=>x.paidBy&&!x.reimbursed).forEach(x=>owed[x.paidBy]=(owed[x.paidBy]||0)+(Number(x.amount)||0));
+  return `<div class="panel"><div class="sh"><h2>Gastos</h2>${admin?'<button data-a="newExp">+ Gasto</button>':''}</div>
+    ${xs.length?`<div class="sum"><span>Gastado ${money(tot)}</span>${planned?`<span>Planificado ${money(planned)}</span><span>${tot>planned?'Pasado por '+money(tot-planned):'Quedan '+money(planned-tot)}</span>`:''}</div>
+    ${Object.keys(owed).length?`<div class="note" style="margin:0 0 6px">Por reembolsar: ${Object.entries(owed).map(([em,v])=>`<b>${esc(pname(e,em))}</b> ${money(v)}`).join(' · ')}</div>`:''}
+    ${xs.map(x=>expRow(e,x)).join('')}`:`<p class="muted small" style="margin:6px 0 0">${admin?'Anota lo que se va pagando: cuánto, en qué y quién lo pagó. El total se compara con lo planificado.':'No hay gastos anotados.'}</p>`}</div>`}
+async function newExp(){if(!isAdmin(ev()))return;const id=newId('events/'+cur+'/expenses');const x={text:'',amount:'',date:today(),paidBy:'',reimbursed:false,link:'',created:Date.now()};expenses[id]={id,...x};
+  editExp(id,true);bg(setDoc(doc(db,exPath(id)),x),'No se pudo agregar el gasto')}
+function editExp(id,isNew){const e=ev(),x=expenses[id];if(!x)return;const ro=!isAdmin(e);
+  const acts=ordered().map(it=>['i:'+it.id,it.name||'Actividad']),tks=Object.values(tasks).sort((a,b)=>(a.created||0)-(b.created||0)).map(t=>['t:'+t.id,t.text]);
+  const opt=([v,l])=>`<option value="${esc(v)}" ${x.link===v?'selected':''}>${esc(l)}</option>`;
+  const draw=()=>{sheet(`<div class="sh"><span class="muted small">Gasto</span><button class="pri" data-x="close">${ro?'Cerrar':'Listo'}</button></div>
+  ${field('x.text','En qué se gastó',x.text,'text',ro,'placeholder="Ej. Pizza para los voluntarios"')}
+  <div class="two"><div>${field('x.amount','Monto ($)',x.amount,'number',ro,'inputmode="decimal" min="0" step="0.01" placeholder="0.00"')}</div><div>${field('x.date','Fecha',x.date,'date',ro)}</div></div>
+  <label for="f-x.paidBy">Quién pagó</label><select id="f-x.paidBy" data-f="x.paidBy" ${ro?'disabled':''}><option value="">Caja del evento (no hay que reembolsar)</option>${assignable(e).map(p=>`<option value="${esc(p.email)}" ${p.email===x.paidBy?'selected':''}>${esc(p.name||p.email)}</option>`).join('')}</select>
+  ${x.paidBy?`<label class="chk" style="margin-top:8px"><input type="checkbox" data-f="x.reimbursed" ${x.reimbursed?'checked':''} ${ro?'disabled':''}><span style="text-decoration:none;color:inherit">Ya se le reembolsó</span></label>`:''}
+  <label for="f-x.link">Para qué</label><select id="f-x.link" data-f="x.link" ${ro?'disabled':''}><option value="">General del evento</option>${acts.length?`<optgroup label="Actividades">${acts.map(opt).join('')}</optgroup>`:''}${tks.length?`<optgroup label="Tareas">${tks.map(opt).join('')}</optgroup>`:''}</select>
+  ${field('x.notes','Notas',x.notes,'area',ro)}
+  ${ro?'':`<div class="acts"><button class="ghost" data-x="del">${isNew?'Cancelar':'Borrar gasto'}</button></div>`}`);
+  const set=(k,v)=>{x[k]=v;queue(exPath(id),{[k]:v})};
+  $('#layer').oninput=ev2=>{const f=ev2.target.dataset.f;if(ro||!f||!f.startsWith('x.')||ev2.target.tagName==='SELECT'||ev2.target.type==='checkbox')return;let v=ev2.target.value;if(f==='x.amount'&&v!=='')v=Number(v);set(f.slice(2),v)};
+  $('#layer').onchange=ev2=>{const f=ev2.target.dataset.f;if(ro||!f)return;if(f==='x.reimbursed')set('reimbursed',ev2.target.checked);else if(ev2.target.tagName==='SELECT'){set(f.slice(2),ev2.target.value);if(f==='x.paidBy'){if(!ev2.target.value)set('reimbursed',false);draw()}}};
+  const drop=()=>{delete expenses[id];clearTimeout(timers[exPath(id)]);delete pend[exPath(id)];closeSheet();bg(deleteDoc(doc(db,exPath(id))),'No se pudo borrar el gasto')};
+  // A new expense closed without what or how much is dropped.
+  $('[data-x=close]').onclick=()=>{if(isNew&&!ro&&!String(x.text||'').trim()&&blank(x.amount))drop();else closeSheet()};
+  if(!ro)$('[data-x=del]').onclick=drop};
+  draw();setTimeout(()=>{if(isNew&&!ro)$('#f-x\\.text')?.focus()},50);
+}
 const tkPath=id=>'events/'+cur+'/tasks/'+id, mtPath=id=>'events/'+cur+'/meetings/'+id;
 async function addTask(text,stage){text=text.trim();if(!text)return;const id=newId('events/'+cur+'/tasks');const t={text,stage:stage||'pre',done:false,assignee:'',due:'',notes:'',created:Date.now()};tasks[id]={id,...t};render();
   bg(setDoc(doc(db,tkPath(id)),t),'No se pudo agregar')}
@@ -747,7 +786,7 @@ function editTask(id){const e=ev(),t=tasks[id];if(!t)return;const admin=isAdmin(
   <label for="f-t.assignee">Encargado</label>${personSelect(e,'t.assignee',t.assignee,!admin)}
   ${t.itemId&&items[t.itemId]?`<p class="small" style="margin:10px 0 0">Para la actividad: <b>${esc(items[t.itemId].name)}</b></p>`:''}
   ${(t.crew||[]).length?`<p class="small" style="margin:6px 0 0">Involucrados: ${esc(t.crew.map(p=>p.name).join(', '))}</p>`:''}
-  <div class="two"><div>${field('t.due','Fecha límite',t.due,'date',!admin)}</div><div>${field('t.cost','Costo ($)',t.cost,'number',!can,'inputmode="decimal" min="0" step="0.01"')}</div></div>${field('t.notes','Notas',t.notes,'area',!can)}
+  <div class="two"><div>${field('t.due','Fecha límite',t.due,'date',!admin)}</div><div>${field('t.cost','Costo ($)',t.cost,'number',!can,'inputmode="decimal" min="0" step="0.01"')}</div></div>${field('t.notes','Notas',t.notes,'area',!can)}${spentLine('t:'+t.id,t.cost)}
   ${admin?`<div class="acts"><button class="ghost" data-x="del">Borrar tarea</button>${isOrgAdmin(orgOfEv(e))?'<button data-x="typ">Guardar como típica</button>':''}</div>`:''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('t.'))return;const k=f.slice(2);if(!['notes','cost'].includes(k)&&!admin)return;let v=ev2.target.value;if(k==='cost'&&v!=='')v=Number(v);setTask(t,k,v);if(k==='assignee'&&ev2.target.value)addPerson(ev2.target.value,pname(e,ev2.target.value))};
   $('#layer').oninput=onCh;$('#layer').onchange=ev2=>{if(ev2.target.tagName==='SELECT')onCh(ev2)};
@@ -808,6 +847,7 @@ function viewVenue(e){
   ${field('venue.soundItems','Equipo de sonido a llevar (separado por comas)',v.soundItems,'area',ro)}${ro?'':soundChips()}`:''}
   <label for="f-venue.coordPiso">Coordinador de piso</label>${personSelect(e,'venue.coordPiso',v.coordPiso,ro)}
   ${field('venue.notes','Notas del lugar',v.notes,'area',ro)}</div>
+  ${isReader(e)?'':viewExpenses(e)}
   ${canDup(e)?`<div class="panel"><h2>Duplicar evento</h2><p class="muted small" style="margin:4px 0 10px">Crea un evento nuevo a partir de este: guion, tareas, encargados y lugar. Ideal para repetirlo el próximo año.</p><button style="width:100%" data-a="dupEv">Duplicar evento</button></div>`:''}
   ${isOwner(e)?`<div style="text-align:center"><button class="ghost" data-a="delEv">${delArm?'Toca otra vez para borrar el evento':'Borrar evento'}</button></div>`:''}`;
 }
@@ -830,7 +870,8 @@ function viewLog(e){
   return `${ro?'<div class="note">Solo los coordinadores llenan la bitácora.</div>':''}
   <div class="panel"><h2>Asistencia real</h2><div class="two"><div>${field('log.kids','Niños',l.kids,'number',ro,'inputmode="numeric" min="0"')}</div><div>${field('log.volunteers','Voluntarios',l.volunteers,'number',ro,'inputmode="numeric" min="0"')}</div></div>
   <p class="muted small">${exp?`Esperados: ${esc(exp)} niños`:'Sin cantidad esperada registrada'}${l.kids&&exp?` · ${Math.round(l.kids/exp*100)}% de lo esperado`:''}</p>
-  ${rd?'':`${field('fin.realCost','Costo real ($)',finance.realCost,'number',ro,'inputmode="decimal" min="0" step="0.01"')}<p class="muted small">Planificado: <b>${money(planned)}</b><br>${STAGES.map(([k,l])=>`${l} ${money(stageCost(k))}`).join(' · ')}${finance.realCost!==undefined&&finance.realCost!==''?` · Diferencia: ${money(Number(finance.realCost)-planned)}`:''}</p>`}</div>
+  ${rd?'':Object.keys(expenses).length?`<p class="small" style="margin:12px 0 0">Costo real: <b>${money(spent())}</b> <span class="muted">(de Gastos, en Detalles)</span></p><p class="muted small">Planificado: <b>${money(planned)}</b><br>${STAGES.map(([k,l])=>`${l} ${money(stageCost(k))}`).join(' · ')} · Diferencia: ${money(spent()-planned)}</p>`
+    :`${field('fin.realCost','Costo real ($)',finance.realCost,'number',ro,'inputmode="decimal" min="0" step="0.01"')}<p class="muted small">Planificado: <b>${money(planned)}</b><br>${STAGES.map(([k,l])=>`${l} ${money(stageCost(k))}`).join(' · ')}${finance.realCost!==undefined&&finance.realCost!==''?` · Diferencia: ${money(Number(finance.realCost)-planned)}`:''}${ro?'':'<br>Para llevar la cuenta gasto por gasto, anótalos en Detalles › Gastos.'}</p>`}</div>
   <div class="panel"><h2>Shoutouts</h2>
   ${(l.shoutouts||[]).map((s,i)=>`<div class="shout"><b>${esc(s.to)}</b><span style="flex:1">${esc(s.why)}</span>${ro?'':`<button class="ghost ib" data-a="delShout" data-i="${i}" aria-label="Quitar">×</button>`}</div>`).join('')||'<p class="muted small">Sin shoutouts todavía.</p>'}
   ${ro?'':`<div class="two"><div><label for="so-to">Para</label><input id="so-to" list="teamNames" placeholder="Nombre"><datalist id="teamNames">${(e.team||[]).map(p=>`<option value="${esc(p.name||p.email)}">`).join('')}</datalist></div><div><label for="so-why">Por qué</label><input id="so-why" placeholder="Ej. el drama salió increíble"></div></div>
@@ -898,7 +939,7 @@ function removePerson(email){const e=ev();if(email===e.ownerEmail)return;
   const upd={team:e.team,members:e.members,admins:e.admins};if(e.venue?.coordPiso===email){e.venue.coordPiso='';upd['venue.coordPiso']=''}
   queue(evPath(e.id),upd);
   Object.values(items).filter(i=>i.assignee===email).forEach(i=>{i.assignee='';queue(itPath(e.id,i.id),{assignee:''})});}
-function stopEvent(){[unsubItems,unsubCosts,unsubFin,unsubCur,unsubTasks,unsubMeet,unsubNotes].forEach(f=>f&&f());unsubItems=unsubCosts=unsubFin=unsubCur=unsubTasks=unsubMeet=unsubNotes=null;lnotes={};noteFor=null;itemsFor=moneyFor=null;items={};costs={};finance={};tasks={};meetings={};curEv=null;curLoaded=false}
+function stopEvent(){[unsubItems,unsubCosts,unsubFin,unsubCur,unsubTasks,unsubMeet,unsubNotes,unsubExp].forEach(f=>f&&f());unsubItems=unsubCosts=unsubFin=unsubCur=unsubTasks=unsubMeet=unsubNotes=unsubExp=null;lnotes={};expenses={};noteFor=null;itemsFor=moneyFor=null;items={};costs={};finance={};tasks={};meetings={};curEv=null;curLoaded=false}
 
 /* ---------- events & items ---------- */
 async function newEvent(orgId){
@@ -1063,7 +1104,7 @@ function editItem(id){
   ${field('i.materials','Materiales (separados por comas)',it.materials,'area',roDet||(it.na||[]).includes('materials'))}${naBox(it,'materials',roDet)}
   <div class="two"><div>${field('i.duration','Duración (min)',it.duration,'number',roDet,'inputmode="numeric" min="0"')}</div><div>${field('i.cost','Costo ($)',it.cost,'number',roDet||(it.na||[]).includes('cost'),'inputmode="decimal" min="0" step="0.01"')}${naBox(it,'cost',roDet)}</div></div>
   ${field('i.people','Personas necesarias',it.people,'number',roDet||(it.na||[]).includes('people'),'inputmode="numeric" min="0"')}${naBox(it,'people',roDet)}<div id="crewbox">${crewBlock(e,it,can)}</div>${field('i.notes','Notas',it.notes,'area',roDet)}
-  ${seedBlock(e,it)}${!rd&&notesOf(it.id).length?`<h3 style="margin-top:12px">Apuntes en vivo</h3>${notesOf(it.id).map(n=>noteRow(e,n)).join('')}`:''}
+  ${spentLine('i:'+it.id,it.cost)}${seedBlock(e,it)}${!rd&&notesOf(it.id).length?`<h3 style="margin-top:12px">Apuntes en vivo</h3>${notesOf(it.id).map(n=>noteRow(e,n)).join('')}`:''}
   ${admin?'<div class="acts"><button class="ghost" data-x="del">Quitar del programa</button><button data-x="dup">Duplicar</button></div>':''}`);
   const onCh=ev2=>{const f=ev2.target.dataset.f;if(!f||!f.startsWith('i.'))return;let v=ev2.target.value;if(ev2.target.type==='number'&&v!=='')v=Number(v);
     const k=f.slice(2);if(k==='assignee'&&v&&!person(e,v))return;setIt(it,k,v);if(k==='assignee'&&v)addPerson(v,pname(e,v));if(k==='people'){const b=$('#crewbox');if(b)b.innerHTML=crewBlock(e,it,true)}};
@@ -1251,7 +1292,7 @@ async function deleteAccount(mine,myOrgs=[]){
   try{await reauthenticateWithPopup(u,new GoogleAuthProvider())}catch(err){if(err.code!=='auth/popup-blocked'&&err.code!=='auth/operation-not-supported-in-this-environment')throw err}
   [unsubEvents,unsubCat].forEach(f=>f&&f());stopEvent();
   for(const e of mine){const bt=writeBatch(db);
-    for(const sub of ['items','costs','tasks','meetings','livenotes']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
+    for(const sub of ['items','costs','tasks','meetings','livenotes','expenses']){const s=await getDocs(collection(db,'events',e.id,sub));s.forEach(d=>bt.delete(d.ref))}
     bt.delete(doc(db,'events',e.id,'private','finance'));bt.delete(doc(db,'events',e.id));await bt.commit()}
   for(const o of myOrgs){if(o.code)await deleteDoc(doc(db,'codes',o.code)).catch(()=>{});await deleteDoc(doc(db,'orgs',o.id))}
   [unsubOrgs].forEach(f=>f&&f());
@@ -1317,6 +1358,8 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='seg'){prodSeg=b.dataset.v;render()}
   else if(a==='editTask')editTask(b.dataset.id);
   else if(a==='newMeet')newMeet();
+  else if(a==='newExp')newExp();
+  else if(a==='editExp')editExp(b.dataset.id);
   else if(a==='editMeet'){if(!e.target.closest('a'))editMeet(b.dataset.id)}
   else if(a==='ready'){const it=items[b.dataset.id];if(it&&canCheck(it)){setIt(it,'ready',!it.ready);render()}}
   else if(a==='sndReady'){const E=ev();if(canCheckSound(E)){setEv('venue.soundReady',!E.venue?.soundReady);render()}}
@@ -1332,7 +1375,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='copy'){try{await navigator.clipboard.writeText($('#lnk').value);b.textContent='Copiado'}catch(_){$('#lnk').select()}}
   else if(a==='dupEv')dupSheet();
   else if(a==='delEv'){if(!needNet())return;if(!delArm){delArm=true;render();return}delArm=false;const id=cur;const E=ev();syncIndex(E,true);if(E.orgId&&orgs[E.orgId])curOrg=E.orgId;cur=null;history.replaceState(null,'',location.pathname);stopEvent();
-    try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings','livenotes']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
+    try{const s=await getDocs(collection(db,'events',id,'items'));const bt=writeBatch(db);s.forEach(d=>bt.delete(d.ref));for(const sub of ['costs','tasks','meetings','livenotes','expenses']){const cs=await getDocs(collection(db,'events',id,sub));cs.forEach(d=>bt.delete(d.ref))}bt.delete(doc(db,'events',id,'private','finance'));bt.delete(doc(db,'events',id));await bt.commit();delete events[id]}catch(err){console.error(err)}render()}
 });
 $('#app').addEventListener('input',e=>{if(e.target.id==='noteIn')noteDraft=e.target.value});
 $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.card'))editItem(e.target.dataset.id);if(e.key==='Enter'&&e.target.dataset.ot){e.preventDefault();otAdd(e.target.dataset.ot)}if(e.key==='Enter'&&e.target.id==='noteIn'){e.preventDefault();$('[data-a=addNote]')?.click()}if(e.key==='Enter'&&e.target.id.startsWith('newTask-')){e.preventDefault();addTask(e.target.value,e.target.dataset.s);e.target.value=''}});
@@ -1359,9 +1402,9 @@ function subItems(id,force){
 // Money is only subscribed for team members; readers never download it.
 function checkMoney(){
   const e=ev(),id=itemsFor,want=e&&!isReader(e)?id:null;if(want===moneyFor)return;
-  [unsubCosts,unsubFin,unsubTasks,unsubMeet,unsubNotes].forEach(f=>f&&f());unsubCosts=unsubFin=unsubTasks=unsubMeet=unsubNotes=null;costs={};finance={};tasks={};meetings={};lnotes={};moneyFor=want;if(!want)return;
+  [unsubCosts,unsubFin,unsubTasks,unsubMeet,unsubNotes,unsubExp].forEach(f=>f&&f());unsubCosts=unsubFin=unsubTasks=unsubMeet=unsubNotes=unsubExp=null;costs={};finance={};tasks={};meetings={};lnotes={};expenses={};moneyFor=want;if(!want)return;
   const live=(sub,set)=>onSnapshot(collection(db,'events',id,sub),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/'+sub+'/'+d.id,{id:d.id,...d.data()})});set(n);if(!$('#layer').innerHTML)render()},()=>set({}));
-  unsubTasks=live('tasks',n=>tasks=n);unsubMeet=live('meetings',n=>meetings=n);unsubNotes=live('livenotes',n=>lnotes=n);
+  unsubTasks=live('tasks',n=>tasks=n);unsubMeet=live('meetings',n=>meetings=n);unsubNotes=live('livenotes',n=>lnotes=n);unsubExp=live('expenses',n=>expenses=n);
   unsubCosts=onSnapshot(collection(db,'events',id,'costs'),snap=>{const n={};snap.docs.forEach(d=>{n[d.id]=overlay('events/'+id+'/costs/'+d.id,{...d.data()})});costs=n;if(!$('#layer').innerHTML)render()},()=>{costs={}});
   unsubFin=onSnapshot(doc(db,'events',id,'private','finance'),d=>{finance=overlay('events/'+id+'/private/finance',{...(d.data()||{})});if(!d.metadata.fromCache)moveDebrief(ev());if(!$('#layer').innerHTML)render()},()=>{finance={}});
 }

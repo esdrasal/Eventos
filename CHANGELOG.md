@@ -10,7 +10,10 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- Gastos (en Detalles): los coordinadores anotan cada gasto con monto, fecha, quién lo pagó (o "Caja del evento") y si ya se le reembolsó. Se puede ligar a una actividad o tarea. Muestra lo gastado contra lo planificado y cuánto se le debe a cada persona. El equipo lo ve; los lectores no.
+- La actividad y la tarea muestran cuánto se ha gastado en ellas frente a su costo planificado.
+- En la Bitácora, el costo real sale de los gastos cuando hay alguno. Si no hay, sigue el campo "Costo real" de siempre.
+- Reglas: subcolección `expenses` (la lee el equipo, la escriben los coordinadores). Se publican solas al llegar a main.
 
 ## v1.5.6 (7 dic 2026)
 - Programa: botón "Enviar programa por WhatsApp" en el Guion. Arma una sola imagen con la hora, la actividad, el encargado y los participantes de cada una (más coordinador de piso y sonido). Se comparte directo, se descarga o se envía como texto.

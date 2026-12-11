@@ -143,6 +143,11 @@ service cloud.firestore {
           || (ev().get('venue', {}).get('coordPiso', '') == me()
               && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done', 'doneBy', 'doneAt'])));
       }
+      // Expenses actually paid: the team sees them, only coordinators write them.
+      match /expenses/{expenseId} {
+        allow read: if signedIn() && seesMoney();
+        allow write: if signedIn() && evAdmin();
+      }
       match /meetings/{meetingId} {
         allow read: if signedIn() && seesMoney();
         allow write: if signedIn() && evAdmin();
