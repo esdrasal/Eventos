@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- Quien no asiste: en Detalles › Equipo, los coordinadores marcan a una persona como "No asiste". Arriba de Servir y del Equipo sale "Hay que reemplazar" con lo que tenía (actividades como encargado o participante, coordinador de piso, sonido, foto y video, tareas pendientes). Se reemplaza cada cosa ahí mismo o se pasa todo a una sola persona.
 
 ## v1.7.1 (12 dic 2026)
 - Arreglo: el botón Transporte en Servir no abría la lista.

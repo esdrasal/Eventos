@@ -112,6 +112,9 @@ label{font-weight:700;display:block;margin:12px 0 5px;font-size:15px}
 .trr span{flex:1}.trr span::first-letter{text-transform:uppercase}.trr.back span{color:var(--soft);text-decoration:line-through}
 .trb{min-height:34px;font-size:12.5px;padding:0 10px;border-radius:99px;flex:none}
 .trb[aria-pressed=true]{background:var(--minec);border-color:var(--minec);color:#fff}
+.trb.ab[aria-pressed=true]{background:#c2410c;border-color:#c2410c}
+.panel.abs{border-color:#c2410c}.rps{max-width:48%;min-height:36px;font-size:13.5px;flex:none}
+.rpall{display:flex;align-items:center;gap:8px;font-size:14px;margin:4px 0 6px}.rpall select{flex:1;min-height:36px}
 .task{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px dashed var(--line)}
 .task input{width:22px;height:22px;accent-color:var(--minec);flex:none;margin:2px 0 0}
 .task .tx{flex:1;cursor:pointer}.task .meta{white-space:normal}.task .tx b{font-weight:700;display:block}.task.done .tx b{text-decoration:line-through;color:var(--soft)}
@@ -591,6 +594,27 @@ function viewTrans(e){const gs=trGroups(e);let n=0,nt=0,nb=0;const left=[];
   <section class="need">${gs.map(g=>{const x=trGet(e,g.k),can=trCan(e,g.k);
     return `<div class="trh">${esc(g.title)}</div>${g.ms.map(m=>{const t=x.t.includes(m),b=x.b.includes(m);
       return `<div class="trr${b?' back':''}"><span>${esc(m)}</span><button class="trb" data-a="tr" data-k="${esc(g.k)}" data-m="${esc(m)}" data-w="t" aria-pressed="${t}" ${can?'':'disabled'}>${t?'✓ ':''}Se llevó</button><button class="trb" data-a="tr" data-k="${esc(g.k)}" data-m="${esc(m)}" data-w="b" aria-pressed="${b}" ${can?'':'disabled'}>${b?'✓ ':''}Regresó</button></div>`}).join('')}`}).join('')}</section>`}
+/* ---------- quien no asiste: ver lo que tenía y reemplazarlo ---------- */
+function holdings(e,em){const L=[],v=e.venue||{};
+  ordered().forEach(it=>{const n=it.name||'Actividad';if(it.assignee===em)L.push({k:'as:'+it.id,label:'Encargado: '+n});if((it.crew||[]).some(p=>p.email===em))L.push({k:'cr:'+it.id,label:'Participa: '+n})});
+  if(v.coordPiso===em)L.push({k:'piso',label:'Coordinador de piso'});
+  if(v.sound==='Sí'&&v.soundOwner===em)L.push({k:'snd',label:'Sonido'});
+  if(v.av==='Sí'&&v.avOwner===em)L.push({k:'av',label:'Foto y video'});
+  Object.values(tasks).filter(t=>!t.done&&t.assignee===em).forEach(t=>L.push({k:'tk:'+t.id,label:'Tarea: '+(t.text||'')}));return L}
+function replaceOne(e,em,k,to){const nm=pname(e,to),id=k.slice(3);
+  if(k.startsWith('as:')){if(items[id])setIt(items[id],'assignee',to)}
+  else if(k.startsWith('cr:')){const it=items[id];if(!it)return;const has=(it.crew||[]).some(c=>c.email===to);
+    setIt(it,'crew',(it.crew||[]).flatMap(c=>c.email!==em?[c]:has?[]:[{...c,email:to,name:nm}]))}
+  else if(k==='piso')setEv('venue.coordPiso',to);else if(k==='snd')setEv('venue.soundOwner',to);else if(k==='av')setEv('venue.avOwner',to);
+  else if(k.startsWith('tk:')){if(tasks[id])setTask(tasks[id],'assignee',to)}
+  addPerson(to,nm)}
+function absentPanel(e){if(!isAdmin(e))return'';const ab=e.absent||[];
+  const opts=assignable(e).filter(p=>!ab.includes(p.email)).map(p=>`<option value="${esc(p.email)}">${esc(p.name||p.email)}</option>`).join('');
+  const blocks=ab.map(em=>{const L=holdings(e,em);if(!L.length)return'';
+    return `<div class="trh">${esc(pname(e,em))} no asiste · ${L.length} ${L.length===1?'cosa':'cosas'}</div>
+    ${L.length>1?`<div class="rpall">Pasar todo a <select data-rpall="${esc(em)}"><option value="">Elegir…</option>${opts}</select></div>`:''}
+    ${L.map(x=>`<div class="trr"><span>${esc(x.label)}</span><select class="rps" data-rp="${esc(x.k)}" data-em="${esc(em)}"><option value="">Reemplazar…</option>${opts}</select></div>`).join('')}`}).join('');
+  return blocks?`<div class="panel abs"><h2>Hay que reemplazar</h2>${blocks}</div>`:''}
 const canEditAny=e=>isAdmin(e)||Object.values(items).some(i=>i.assignee===myEmail);
 
 /* ---------- tareas y reuniones ---------- */
@@ -722,7 +746,7 @@ function viewProd(e,seg){
   const segs=r?'':`<div class="seg" style="margin:4px 0 12px">${[['guion','Guion'],['needs','Necesidades'],['trans','Transporte'],['day','Tareas del día'+(dayN?` (${dayN})`:'')]].map(([k,l])=>`<button aria-pressed="${seg===k}" data-a="seg" data-v="${k}">${l}</button>`).join('')}</div>`;
   const go=ordered().length?`<button class="golive" data-a="liveOpen">● ${liveRunning(e)?'Ver en vivo':'En vivo'}</button>`:'';
   const wa=ordered().length?`<button class="btn wa" style="width:100%;margin:0 0 12px" data-a="shareProg">Enviar programa por WhatsApp</button>`:'';
-  return segs+(seg==='guion'&&!liveRunning(e)?go:'')+(seg==='guion'?wa:'')+(seg==='needs'?viewNeeds(e):seg==='trans'?viewTrans(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
+  return absentPanel(e)+segs+(seg==='guion'&&!liveRunning(e)?go:'')+(seg==='guion'?wa:'')+(seg==='needs'?viewNeeds(e):seg==='trans'?viewTrans(e):seg==='day'?stageHead(e,'prod')+tasksPanel(e,'prod'):viewSchedule(e,false));
 }
 /* ---------- compartir el programa: una imagen (o texto) con encargados y participantes ---------- */
 function progRows(e){return ordered().map(it=>({time:it.start!=null?hhmm(it.start):'#'+(it.ix+1),name:it.name||'Actividad',dur:it.duration?it.duration+' min':'',
@@ -896,9 +920,9 @@ function viewTeam(e){
   const admin=isAdmin(e),link=location.origin+location.pathname+'#'+e.id,nAdm=(e.admins||[]).length;
   const count=em=>Object.values(items).filter(i=>i.assignee===em).length;
   const team=[...(e.team||[])].sort((a,b)=>'admin piso sound enc team'.indexOf(roleOf(e,a.email))-'admin piso sound enc team'.indexOf(roleOf(e,b.email)));
-  return `<div class="panel"><h2>Equipo</h2><p class="muted small" style="margin:4px 0 6px">Coordinadores (máximo ${MAX_ADMINS}) editan todo. Quien tiene una actividad es encargado. Cualquier otra persona con el enlace ve el programa como lector, sin montos.</p>
+  return `${absentPanel(e)}<div class="panel"><h2>Equipo</h2><p class="muted small" style="margin:4px 0 6px">Coordinadores (máximo ${MAX_ADMINS}) editan todo. Quien tiene una actividad es encargado. Cualquier otra persona con el enlace ve el programa como lector, sin montos.</p>
   ${team.map(p=>{const own=p.email===e.ownerEmail,r=roleOf(e,p.email),n=count(p.email);
-    return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${r}">${own?'Creador':ROLE[r]}</span><div class="em">${esc([n&&n+(n===1?' actividad':' actividades'),admin&&p.email].filter(Boolean).join(' · '))}</div></div>
+    return `<div class="person"><div class="who"><b>${esc(p.name||p.email)}</b>${p.email===myEmail?' <span class="tu">Tú</span>':''}<span class="role ${r}">${own?'Creador':ROLE[r]}</span>${(e.absent||[]).includes(p.email)?' <span class="late small">No asiste</span>':''}<div class="em">${esc([n&&n+(n===1?' actividad':' actividades'),admin&&p.email].filter(Boolean).join(' · '))}</div>${admin?`<button class="trb ab" style="margin-top:4px" data-a="absent" data-em="${esc(p.email)}" aria-pressed="${(e.absent||[]).includes(p.email)}">${(e.absent||[]).includes(p.email)?'No asiste · deshacer':'Marcar que no asiste'}</button>`:''}</div>
     ${admin&&!own?`<div class="act">${r==='admin'?`<button class="ghost" data-a="unadmin" data-em="${esc(p.email)}">Quitar coord.</button>`:`<button data-a="mkadmin" data-em="${esc(p.email)}" ${nAdm>=MAX_ADMINS?'disabled title="Ya hay 2 coordinadores"':''}>Hacer coord.</button>`}<button class="ghost ib" data-a="rmP" data-em="${esc(p.email)}" aria-label="Quitar del equipo">×</button></div>`:''}</div>`}).join('')}
   ${admin&&nAdm>=MAX_ADMINS?`<p class="small muted">Ya hay ${MAX_ADMINS} coordinadores. Quita uno para dar el rol a otra persona.</p>`:''}</div>
   ${admin?`<div class="panel"><h2>Agregar persona</h2><p class="muted small" style="margin:4px 0 0">Entra como encargado. También puedes agregar a alguien al asignarle una actividad.</p><div class="two"><div><label for="np-name">Nombre</label><input id="np-name" placeholder="Ej. María"></div><div><label for="np-email">Gmail</label><input id="np-email" type="email" inputmode="email" autocapitalize="off" placeholder="maria@gmail.com"></div></div>
@@ -1408,6 +1432,7 @@ $('#app').addEventListener('click',async e=>{
   else if(a==='avReady'){const E=ev();if(canCheckAv(E)){setEv('venue.avReady',!E.venue?.avReady);render()}}
   else if(a==='avChip'){const E=ev();if(isAdmin(E)||isAv(E)){setEv('venue.avItems',addTo(E.venue?.avItems,b.dataset.v));render()}}
   else if(a==='av'){if(isAdmin(ev())){setEv('venue.av',b.dataset.v==='Pendiente'?'':b.dataset.v);render()}}
+  else if(a==='absent'){const E=ev();if(isAdmin(E)){const st=new Set(E.absent||[]),em=b.dataset.em;st.has(em)?st.delete(em):st.add(em);setEv('absent',[...st]);render()}}
   else if(a==='tr')trToggle(b.dataset.k,b.dataset.m,b.dataset.w);
   else if(a==='venueWiz'){const E=ev();venueWizard(EVQ.filter(s=>s.k!=='name'&&blank(getP(E,s.k))))}
   else if(a==='sound'){setEv('venue.sound',b.dataset.v==='Pendiente'?'':b.dataset.v);render()}
@@ -1427,6 +1452,8 @@ $('#app').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('.
 $('#app').addEventListener('input',e=>{const f=e.target.dataset.f;if(f==='org.name'&&isOrgAdmin(orgs[curOrg])){const o=orgs[curOrg];o.name=e.target.value;queue('orgs/'+curOrg,{name:o.name});if(o.code)queue('codes/'+o.code,{name:o.name});return}if(!f||!ev()||e.target.tagName==='SELECT')return;if(!isAdmin(ev())&&!(f==='venue.soundItems'&&isSound(ev()))&&!(f==='venue.avItems'&&isAv(ev())))return;let v=e.target.value;if(e.target.type==='number'&&v!=='')v=Number(v);if(f.startsWith('fin.'))setFin(f.slice(4),v);else setEv(f,v)});
 $('#app').addEventListener('change',e=>{const s=e.target;
   if(s.dataset.task){const t=tasks[s.dataset.task];if(!t||!canDone(t))return;t.done=s.checked;queue(tkPath(t.id),{done:t.done,doneBy:t.done?myEmail:'',doneAt:t.done?Date.now():0});render();return}
+  if(s.dataset.rp!==undefined||s.dataset.rpall!==undefined){const E=ev();if(!E||!isAdmin(E)||!s.value)return;
+    if(s.dataset.rpall!==undefined){const em=s.dataset.rpall;holdings(E,em).forEach(x=>replaceOne(E,em,x.k,s.value))}else replaceOne(E,s.dataset.em,s.dataset.rp,s.value);render();return}
   if(s.dataset.av!==undefined){const E=ev();if(!canCheckAv(E))return;const ch=new Set(E.venue?.avChecks||[]);s.checked?ch.add(s.dataset.av):ch.delete(s.dataset.av);setEv('venue.avChecks',[...ch]);render();return}
   if(s.dataset.snd!==undefined){const E=ev();if(!canCheckSound(E))return;const ch=new Set(E.venue?.soundChecks||[]);s.checked?ch.add(s.dataset.snd):ch.delete(s.dataset.snd);setEv('venue.soundChecks',[...ch]);render();return}
   if(s.dataset.chk){const it=items[s.dataset.chk];if(!it||!canCheck(it))return;const m=s.dataset.m;const ch=new Set(it.checks||[]);s.checked?ch.add(m):ch.delete(m);setIt(it,'checks',[...ch]);render();return}
