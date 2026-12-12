@@ -10,7 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- Transporte (en Servir, junto a Necesidades): lista de todo lo que se lleva al evento, agrupada por actividad, más sonido y foto y video. Cada cosa tiene "Se llevó" y "Regresó"; arriba dice cuánto falta por regresar para no dejar nada. Lo marcan los coordinadores, el coordinador de piso y el encargado de cada cosa.
+- Foto y video (en Detalles › Lugar): igual que sonido, con encargado y lista de equipo. Aparece en Necesidades, en Lo mío del encargado y en el programa por WhatsApp.
+- Reglas: actividades aceptan `taken` y `back`; el evento acepta `venue.av*` y el transporte de sonido (`soundTaken`, `soundBack`).
 
 ## v1.6.0 (11 dic 2026)
 - Gastos (en Detalles): los coordinadores anotan cada gasto con monto, fecha, quién lo pagó (o "Caja del evento") y si ya se le reembolsó. Se puede ligar a una actividad o tarea. Muestra lo gastado contra lo planificado y cuánto se le debe a cada persona. El equipo lo ve; los lectores no.

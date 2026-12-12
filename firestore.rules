@@ -93,14 +93,17 @@ service cloud.firestore {
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['live', 'order']);
       }
 
-      // Sound person edits the sound list and ticks it; floor coordinator only ticks.
+      // Sound and photo/video people edit their list and tick it (ready and transport);
+      // floor coordinator only ticks.
       function soundEdit() {
         let v = resource.data.get('venue', {});
         let nv = request.resource.data.get('venue', {});
         let keys = nv.diff(v).affectedKeys();
         return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['venue'])
-          && ((v.get('soundOwner', '') == me() && keys.hasOnly(['soundItems', 'soundChecks', 'soundReady']))
-              || (v.get('coordPiso', '') == me() && keys.hasOnly(['soundChecks', 'soundReady'])));
+          && ((v.get('soundOwner', '') == me() && keys.hasOnly(['soundItems', 'soundChecks', 'soundReady', 'soundTaken', 'soundBack']))
+              || (v.get('avOwner', '') == me() && keys.hasOnly(['avItems', 'avChecks', 'avReady', 'avTaken', 'avBack']))
+              || (v.get('coordPiso', '') == me() && keys.hasOnly(['soundChecks', 'soundReady', 'soundTaken', 'soundBack',
+                                                                 'avChecks', 'avReady', 'avTaken', 'avBack'])));
       }
 
       allow delete: if signedIn() && (resource.data.owner == request.auth.uid || orgAdminOf(resource.data));
@@ -112,10 +115,10 @@ service cloud.firestore {
           evAdmin()
           || (resource.data.assignee == me()
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready', 'crew', 'na']))
+                   .hasOnly(['materials', 'duration', 'people', 'notes', 'checks', 'ready', 'crew', 'na', 'taken', 'back']))
           || (ev().get('venue', {}).get('coordPiso', '') == me()
               && request.resource.data.diff(resource.data).affectedKeys()
-                   .hasOnly(['checks', 'ready', 'materials', 'na']))
+                   .hasOnly(['checks', 'ready', 'materials', 'na', 'taken', 'back']))
         );
       }
 
