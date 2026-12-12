@@ -10,6 +10,9 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
+_Nada por ahora._
+
+## v1.7.1 (12 dic 2026)
 - Arreglo: el botón Transporte en Servir no abría la lista.
 
 ## v1.7.0 (12 dic 2026)

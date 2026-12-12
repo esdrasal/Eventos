@@ -352,7 +352,7 @@ function stageByDate(e){if(!e.date)return'pre';const d=today();return d<e.date?'
 function curTab(e){const t=tabsFor(e);if(t.some(x=>x[0]===tab))return tab;const r=myRole(e);
   const want=r==='admin'?stageByDate(e):r==='enc'?'mine':'prod';return t.some(x=>x[0]===want)?want:t[0][0]}
 let prodSeg=null,liveOn=false,liveTick=null,wakeLock=null;
-function curSeg(e){const ok=isReader(e)?['guion']:['guion','needs','day'];if(ok.includes(prodSeg))return prodSeg;return isPiso(e)&&!isAdmin(e)?'needs':'guion'}
+function curSeg(e){const ok=isReader(e)?['guion']:['guion','needs','trans','day'];if(ok.includes(prodSeg))return prodSeg;return isPiso(e)&&!isAdmin(e)?'needs':'guion'}
 
 /* ---------- helpers ---------- */
 function fmtDate(d,o){if(!d)return'';return new Date(d+'T12:00').toLocaleDateString('es-SV',o||{weekday:'long',day:'numeric',month:'long'})}
