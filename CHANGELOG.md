@@ -10,7 +10,7 @@ Cómo publicamos:
 Si un cambio necesita reglas nuevas de Firestore, deben ser compatibles con la versión principal y con beta a la vez. Se publican solas en Firebase cuando llegan a `main` (`.github/workflows/reglas.yml`).
 
 ## Beta (sin publicar)
-_Nada por ahora._
+- Arreglo: el botón Transporte en Servir no abría la lista.
 
 ## v1.7.0 (12 dic 2026)
 - Transporte (en Servir, junto a Necesidades): lista de todo lo que se lleva al evento, agrupada por actividad, más sonido y foto y video. Cada cosa tiene "Se llevó" y "Regresó"; arriba dice cuánto falta por regresar para no dejar nada. Lo marcan los coordinadores, el coordinador de piso y el encargado de cada cosa.
